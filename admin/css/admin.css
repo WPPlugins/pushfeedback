@@ -100,21 +100,6 @@
 	margin-left: 4px;
 }
 
-.pushfeedback-lock-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	font-size: 11px;
-	font-weight: 600;
-	color: #6b5300;
-	background: #fdf4d7;
-	border: 1px solid #f0dc9c;
-	border-radius: 99px;
-	padding: 2px 9px;
-	margin-left: 8px;
-	text-decoration: none;
-}
-
 /* Dashboard promo card. */
 .pushfeedback-dash-grid {
 	display: grid;
@@ -124,7 +109,11 @@
 }
 
 .pushfeedback-dash-card {
-	display: block;
+	/* Icon in its own column, spanning the title and description rows. */
+	display: grid;
+	grid-template-columns: auto 1fr;
+	column-gap: 10px;
+	align-items: start;
 	padding: 12px 14px;
 	border: 1px solid #dcdcde;
 	border-radius: 6px;
@@ -152,8 +141,26 @@
 	font-size: 12px;
 }
 
-.pushfeedback-dash-card strong .pushfeedback-lock-chip {
-	margin-left: 6px;
+.pushfeedback-dash-upgrade {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	margin: 14px 0 0;
+}
+
+.pushfeedback-dash-card .dashicons {
+	grid-row: 1 / span 2;
+	color: #0070f4;
+	font-size: 20px;
+	width: 20px;
+	height: 20px;
+	line-height: 1.4;
+}
+
+.pushfeedback-dash-card:hover .dashicons,
+.pushfeedback-dash-card:focus .dashicons {
+	color: #0070f4;
 }
 
 /* Customize step: fields beside the live preview. */
@@ -225,11 +232,10 @@
 }
 
 #pf-preview-frame {
+	/* Width/height are set inline by scaleFrame(); these hold the frame open
+	   before that script runs. */
 	width: 100%;
 	min-height: 240px;
-}
-
-#pf-preview-frame {
 	display: block;
 	border: 0;
 	transform-origin: top left;
@@ -286,16 +292,42 @@
 }
 
 /* Feedback list page. */
+.tablenav .pushfeedback-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	float: left;
+}
+
+.wp-core-ui .tablenav .pushfeedback-actions .button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	/* WP gives .button a line-height of 2.15, so the label's line box is far
+	   taller than the icon's and centring two unequal boxes leaves the glyph
+	   looking low. Give both a line box of their own height and let padding
+	   set the button height instead. */
+	line-height: 1;
+	height: auto;
+	padding: 7px 10px;
+}
+
+.wp-core-ui .tablenav .pushfeedback-actions .button .dashicons {
+	/* .wp-core-ui in the selector on purpose. Core sets
+	   `.wp-core-ui .button .dashicons { line-height: 1.9 }`, which is the same
+	   specificity as a plain .tablenav .pushfeedback-actions .dashicons -- and
+	   this stylesheet is enqueued BEFORE common.css, so at a tie core wins on
+	   source order and the icon sits low. Out-specify it rather than rely on
+	   order, then font-size, width, height and line-height agree and the flex
+	   centring above does the rest. */
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+	line-height: 1;
+}
+
 .pushfeedback-feedback-table {
 	max-width: 1240px;
-}
-
-.pushfeedback-feedback-table tbody tr[data-href] {
-	cursor: pointer;
-}
-
-.pushfeedback-feedback-table tbody tr[data-href]:hover {
-	background: #f0f6fc;
 }
 
 .pushfeedback-feedback-table .pf-col-rating {
@@ -308,10 +340,6 @@
 
 .pushfeedback-feedback-table .pf-col-shot {
 	width: 110px;
-}
-
-.pushfeedback-feedback-table .pf-col-status {
-	width: 90px;
 }
 
 .pushfeedback-feedback-table .pf-col-date {
@@ -388,38 +416,6 @@
 /* Locked rows: free plan entries beyond the readable limit. The API redacts
    message/email/screenshot/rating, so the row shows a lock glyph in the
    rating slot and grayed placeholder bars where the message would be. */
-.pf-lock-icon .dashicons {
-	font-size: 18px;
-	width: 18px;
-	height: 18px;
-	line-height: 1.2;
-	color: #6b5300; /* Matches the amber lock chip on the settings page. */
-	opacity: 0.75;
-}
-
-.pf-locked-bars {
-	display: block;
-	max-width: 340px;
-	padding: 4px 0;
-	opacity: 0.65;
-	filter: blur(0.4px);
-}
-
-.pf-locked-bar {
-	display: block;
-	height: 8px;
-	border-radius: 99px;
-	background: #c3c4c7;
-}
-
-.pf-locked-bar + .pf-locked-bar {
-	margin-top: 6px;
-}
-
-.pf-locked-bar--short {
-	width: 62%;
-	background: #dcdcde;
-}
 
 .pushfeedback-locked-notice p a {
 	margin-left: 2px;

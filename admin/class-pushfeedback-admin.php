@@ -20,6 +20,13 @@ class PushFeedback_Admin {
 	const STATE_TRANSIENT = 'pushfeedback_connect_state';
 
 	/**
+	 * How many notification recipients the form accepts. A fixed field limit,
+	 * the same on every plan, so it carries no plan logic. The API validates
+	 * the addresses again and stays the authority on what a plan allows.
+	 */
+	const MAX_NOTIFICATION_EMAILS = 3;
+
+	/**
 	 * Hook everything up.
 	 */
 	public static function init() {
@@ -32,6 +39,7 @@ class PushFeedback_Admin {
 		add_action( 'admin_post_pushfeedback_disconnect', array( __CLASS__, 'handle_disconnect' ) );
 		add_action( 'admin_post_pushfeedback_save_api_key', array( __CLASS__, 'handle_save_api_key' ) );
 		add_action( 'admin_post_pushfeedback_update_site_url', array( __CLASS__, 'handle_update_site_url' ) );
+		add_action( 'admin_post_pushfeedback_update_notifications', array( __CLASS__, 'handle_update_notifications' ) );
 	}
 
 	/**
@@ -151,7 +159,44 @@ class PushFeedback_Admin {
 
 		self::maybe_handle_connect_callback();
 		self::maybe_refresh_project();
+		self::maybe_sync_notification_settings();
 		self::enqueue_assets();
+	}
+
+	/**
+	 * Pull the notification settings the API has stored.
+	 *
+	 * The plugin is not the only writer -- the same fields can be changed in
+	 * the PushFeedback dashboard -- so the screen would otherwise show what it
+	 * last wrote forever. Throttled: the answer changes rarely, and the screen
+	 * already makes one API call per load.
+	 */
+	private static function maybe_sync_notification_settings() {
+		if ( ! PushFeedback_Settings::has_api_key() ) {
+			return;
+		}
+		if ( get_transient( PushFeedback_Settings::SETTINGS_SYNC_TRANSIENT ) ) {
+			return;
+		}
+		// Throttle before the request, so an endpoint that times out cannot
+		// make every reload of this screen wait for it again.
+		set_transient( PushFeedback_Settings::SETTINGS_SYNC_TRANSIENT, 1, MINUTE_IN_SECONDS );
+
+		$settings = PushFeedback_API::get_project_settings(
+			PushFeedback_Settings::api_project(),
+			PushFeedback_Settings::api_key()
+		);
+		if ( is_wp_error( $settings ) ) {
+			return; // Keep the last known values.
+		}
+		// Both fields are additive: an API without them (or without GET at
+		// all) leaves the mirror alone rather than blanking it.
+		if ( is_array( $settings['notification_emails'] ) && null !== $settings['notifications_enabled'] ) {
+			PushFeedback_Settings::save_notification_settings(
+				$settings['notification_emails'],
+				$settings['notifications_enabled']
+			);
+		}
 	}
 
 	/**
@@ -166,6 +211,7 @@ class PushFeedback_Admin {
 		}
 
 		self::maybe_handle_connect_callback();
+		PushFeedback_Feedback_Page::maybe_handle_refresh();
 		self::enqueue_assets();
 	}
 
@@ -363,6 +409,15 @@ class PushFeedback_Admin {
 			);
 		}
 
+		// Same guard as the connect callback: a key scoped to a previously
+		// connected project cannot read this one. Without it the widget posts
+		// to the pasted project while the Feedback page, the site URL row and
+		// every settings write still address the old one, with nothing on
+		// screen to say so.
+		if ( PushFeedback_Settings::has_api_key() && PushFeedback_Settings::api_project() !== $project ) {
+			PushFeedback_Settings::clear_api_key();
+			delete_option( PushFeedback_Settings::OPTION_SITE_URL );
+		}
 		PushFeedback_Settings::save_connection( $project, $verified['name'], 'manual', $verified['plan'] );
 		self::redirect_to_settings( array( 'pf_notice' => 'connected' ) );
 	}
@@ -466,7 +521,11 @@ class PushFeedback_Admin {
 			self::redirect_to( self::settings_url(), array( 'pf_notice' => $notice ) );
 		}
 
-		PushFeedback_Settings::set_site_url( $result['url'] );
+		// The API echoes what it stored and that wins, but a 200 that omits
+		// url (or is not JSON) reads as ''. Storing that would blank a URL the
+		// server just accepted, and an empty stored URL silences the drift
+		// warning for good. Fall back to what was sent and accepted.
+		PushFeedback_Settings::set_site_url( '' !== $result['url'] ? $result['url'] : $url );
 		self::redirect_to( self::settings_url(), array( 'pf_notice' => 'siteurl_updated' ) );
 	}
 
@@ -565,6 +624,10 @@ class PushFeedback_Admin {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Settings saved. The widget on your site is up to date.', 'pushfeedback' ) . '</p></div>';
 		}
 
+		if ( 'refreshed' === $notice ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Feedback list refreshed.', 'pushfeedback' ) . '</p></div>';
+		}
+
 		if ( 'connected' === $notice ) {
 			$site = wp_parse_url( home_url(), PHP_URL_HOST );
 			echo '<div class="notice notice-success is-dismissible"><p><strong>' . esc_html__( 'Connected.', 'pushfeedback' ) . '</strong> ';
@@ -611,6 +674,22 @@ class PushFeedback_Admin {
 			echo ' <a href="' . esc_url( self::feedback_url() ) . '">' . esc_html__( 'Fix the API key', 'pushfeedback' ) . '</a></p></div>';
 		} elseif ( 'siteurl_invalid' === $notice ) {
 			echo '<div class="notice notice-error"><p>' . esc_html__( 'The site URL was not updated. Enter a full URL, like https://example.com.', 'pushfeedback' ) . '</p></div>';
+		} elseif ( 'notifications_updated' === $notice ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Notification settings saved.', 'pushfeedback' ) . '</p></div>';
+		} elseif ( 'notifications_invalid' === $notice ) {
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'Notification settings were not saved. Check that every recipient is a valid email address.', 'pushfeedback' ) . '</p></div>';
+		} elseif ( 'notifications_forbidden' === $notice ) {
+			$detail = get_transient( 'pushfeedback_notify_error' );
+			delete_transient( 'pushfeedback_notify_error' );
+			echo '<div class="notice notice-error"><p>';
+			echo esc_html__( 'Notification settings were not saved.', 'pushfeedback' );
+			if ( is_string( $detail ) && '' !== $detail ) {
+				echo ' ' . esc_html( $detail );
+			}
+			echo ' <a href="' . esc_url( PushFeedback_Settings::upgrade_url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'See plans', 'pushfeedback' ) . '</a></p></div>';
+		} elseif ( 'notifications_unauthorized' === $notice ) {
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'Notification settings were not saved because your API key was not accepted. Reconnect or paste a new key on the Feedback page.', 'pushfeedback' );
+			echo ' <a href="' . esc_url( self::feedback_url() ) . '">' . esc_html__( 'Fix the API key', 'pushfeedback' ) . '</a></p></div>';
 		}
 
 		if ( self::$project_missing ) {
@@ -796,21 +875,50 @@ class PushFeedback_Admin {
 		$dash = trailingslashit( PUSHFEEDBACK_API_BASE );
 		?>
 		<div class="card pushfeedback-card">
-			<?php self::step_header( '4', __( 'Want more?', 'pushfeedback' ), __( 'Everything visitors send lands in your PushFeedback dashboard.', 'pushfeedback' ) ); ?>
+			<?php
+			// The Notifications step renders only with an API key, so this
+			// card follows 4 or 3 depending on whether it appeared. Numbering
+			// it statically skipped a step on sites without a key yet.
+			$step = PushFeedback_Settings::has_api_key() ? '5' : '4';
+			self::step_header( $step, __( 'Want more?', 'pushfeedback' ), __( 'Everything visitors send lands in your PushFeedback dashboard.', 'pushfeedback' ) );
+			?>
 			<div class="pushfeedback-dash-grid">
-				<a class="pushfeedback-dash-card" href="<?php echo esc_url( $dash ); ?>" target="_blank" rel="noopener">
-					<strong><?php esc_html_e( 'Manage feedback', 'pushfeedback' ); ?></strong>
-					<span><?php esc_html_e( 'View, triage and reply to entries.', 'pushfeedback' ); ?></span>
-				</a>
-				<a class="pushfeedback-dash-card" href="<?php echo esc_url( $dash ); ?>" target="_blank" rel="noopener">
-					<strong><?php esc_html_e( 'Integrations', 'pushfeedback' ); ?></strong>
-					<span><?php esc_html_e( 'Slack, Jira and email notifications.', 'pushfeedback' ); ?></span>
-				</a>
-				<a class="pushfeedback-dash-card" href="<?php echo esc_url( $dash ); ?>" target="_blank" rel="noopener">
-					<strong><?php esc_html_e( 'AI reports', 'pushfeedback' ); ?></strong>
-					<span><?php esc_html_e( 'Summaries of what your users are telling you.', 'pushfeedback' ); ?></span>
-				</a>
+				<?php
+				// Dashicons ship with wp-admin, so the icons cost no extra
+				// request and match whatever admin scheme the site uses.
+				$dash_cards = array(
+					array(
+						'icon'  => 'dashicons-feedback',
+						'title' => __( 'Manage feedback', 'pushfeedback' ),
+						'desc'  => __( 'View, triage and reply to entries.', 'pushfeedback' ),
+					),
+					array(
+						'icon'  => 'dashicons-admin-links',
+						'title' => __( 'Integrations', 'pushfeedback' ),
+						// Email is set up on this screen, so point here at the
+						// destinations the plugin cannot configure itself.
+						'desc'  => __( 'Slack, Jira, Microsoft Teams and webhooks.', 'pushfeedback' ),
+					),
+					array(
+						'icon'  => 'dashicons-chart-bar',
+						'title' => __( 'AI reports', 'pushfeedback' ),
+						'desc'  => __( 'Summaries of what your users are telling you.', 'pushfeedback' ),
+					),
+				);
+				foreach ( $dash_cards as $card ) :
+					?>
+					<a class="pushfeedback-dash-card" href="<?php echo esc_url( $dash ); ?>" target="_blank" rel="noopener">
+						<span class="dashicons <?php echo esc_attr( $card['icon'] ); ?>" aria-hidden="true"></span>
+						<strong><?php echo esc_html( $card['title'] ); ?></strong>
+						<span class="pushfeedback-dash-desc"><?php echo esc_html( $card['desc'] ); ?></span>
+					</a>
+				<?php endforeach; ?>
 			</div>
+			<?php if ( 'free' === PushFeedback_Settings::plan() ) : ?>
+				<p class="pushfeedback-dash-upgrade">
+					<a class="button button-primary" href="<?php echo esc_url( PushFeedback_Settings::upgrade_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade now', 'pushfeedback' ); ?></a>
+				</p>
+			<?php endif; ?>
 		</div>
 		<?php
 	}
@@ -820,6 +928,30 @@ class PushFeedback_Admin {
 	 *
 	 * @return string
 	 */
+	/**
+	 * One line under the project ID saying what the current plan covers.
+	 *
+	 * Its own row rather than a clause after the project ID: the two say
+	 * unrelated things, and on a narrow screen the plan sentence wrapped into
+	 * the ID and read as part of it. Informational only -- nothing here
+	 * decides what the plugin will do.
+	 */
+	private static function render_plan_line() {
+		$plan = PushFeedback_Settings::plan();
+		?>
+		<p class="description pushfeedback-plan-line">
+			<?php if ( 'free' === $plan ) : ?>
+				<?php esc_html_e( 'Every entry stays readable, and your first 25 notifications are emailed as feedback arrives.', 'pushfeedback' ); ?>
+				<a href="<?php echo esc_url( PushFeedback_Settings::upgrade_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade', 'pushfeedback' ); ?></a>
+			<?php elseif ( 'professional' === $plan ) : ?>
+				<?php esc_html_e( 'Email alerts, integrations, archiving and export are included on this plan.', 'pushfeedback' ); ?>
+			<?php elseif ( 'business' === $plan || 'unlimited' === $plan ) : ?>
+				<?php esc_html_e( 'Everything is included, across every site and teammate on your team.', 'pushfeedback' ); ?>
+			<?php endif; ?>
+		</p>
+		<?php
+	}
+
 	private static function plan_label() {
 		$plan = PushFeedback_Settings::plan();
 		if ( 'free' === $plan ) {
@@ -850,7 +982,7 @@ class PushFeedback_Admin {
 				<h2><?php esc_html_e( 'Collect feedback without leaving your site', 'pushfeedback' ); ?></h2>
 				<p><?php esc_html_e( 'Your visitors get a feedback button with screenshots and annotations. You get every entry in one dashboard.', 'pushfeedback' ); ?></p>
 				<?php self::render_connect_button( __( 'Connect to PushFeedback', 'pushfeedback' ) ); ?>
-				<p class="description"><?php esc_html_e( 'Free plan: 25 feedback entries. No credit card required.', 'pushfeedback' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Free plan: unlimited feedback, no credit card required.', 'pushfeedback' ); ?></p>
 
 				<p>
 					<a href="#" id="pushfeedback-manual-toggle" aria-expanded="<?php echo $manual_open ? 'true' : 'false'; ?>">
@@ -898,11 +1030,8 @@ class PushFeedback_Admin {
 				</p>
 				<p class="description">
 					<?php esc_html_e( 'Project ID:', 'pushfeedback' ); ?> <code><?php echo esc_html( self::mask_key( $key ) ); ?></code>
-					<?php if ( 'free' === PushFeedback_Settings::plan() ) : ?>
-						&nbsp;·&nbsp; <?php esc_html_e( 'The free plan includes 25 feedback entries.', 'pushfeedback' ); ?>
-						<a href="<?php echo esc_url( PushFeedback_Settings::upgrade_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade', 'pushfeedback' ); ?></a>
-					<?php endif; ?>
 				</p>
+				<?php self::render_plan_line(); ?>
 				<?php self::render_site_url_row(); ?>
 				<div class="pushfeedback-connection-actions">
 					<a href="<?php echo esc_url( trailingslashit( PUSHFEEDBACK_API_BASE ) ); ?>" class="button" target="_blank" rel="noopener"><?php esc_html_e( 'Open dashboard', 'pushfeedback' ); ?></a>
@@ -1014,7 +1143,6 @@ class PushFeedback_Admin {
 										<input type="checkbox" name="<?php self::name( 'show_branding' ); ?>" value="1" <?php checked( $settings['show_branding'], '1' ); ?> />
 										<?php esc_html_e( 'Show a "Powered by PushFeedback" link in the widget', 'pushfeedback' ); ?>
 									</label>
-									<p class="description"><?php esc_html_e( 'Off by default. The link never appears unless you turn it on here.', 'pushfeedback' ); ?></p>
 								</td>
 							</tr>
 						</table>
@@ -1052,7 +1180,7 @@ class PushFeedback_Admin {
 								<?php
 								printf(
 									/* translators: %s: link to the styling documentation. */
-									esc_html__( 'Need more control? The widget supports CSS custom properties for every color, size and radius; see %s.', 'pushfeedback' ),
+									esc_html__( 'Need more control? The widget supports CSS custom properties for every color, size and radius. See %s.', 'pushfeedback' ),
 									'<a href="https://docs.pushfeedback.com/customization/styles" target="_blank" rel="noopener">' . esc_html__( 'the styling docs', 'pushfeedback' ) . '</a>'
 								);
 								?>
@@ -1077,9 +1205,15 @@ class PushFeedback_Admin {
 									<tr>
 										<th scope="row"><?php echo esc_html( $label ); ?></th>
 										<td>
-											<label>
+											<?php
+											// The row heading is plain text in a presentation
+											// table, so it names nothing. Repeat it in the
+											// label, or a screen reader announces six
+											// identical "Enabled" checkboxes.
+											?>
+											<label for="<?php echo esc_attr( $field_id ); ?>">
 												<input type="checkbox" id="<?php echo esc_attr( $field_id ); ?>" name="<?php self::name( $field ); ?>" value="1" <?php checked( $settings[ $field ], '1' ); ?> />
-												<?php esc_html_e( 'Enabled', 'pushfeedback' ); ?>
+												<?php echo esc_html( $label ); ?>
 											</label>
 										</td>
 									</tr>
@@ -1123,7 +1257,7 @@ class PushFeedback_Admin {
 					<tr>
 						<th scope="row"><label for="pf-include-urls"><?php esc_html_e( 'Only show on URLs containing', 'pushfeedback' ); ?></label></th>
 						<td><textarea id="pf-include-urls" rows="3" class="large-text code" name="<?php self::name( 'include_urls' ); ?>" placeholder="/docs/"><?php echo esc_textarea( $settings['include_urls'] ); ?></textarea>
-						<p class="description"><?php esc_html_e( 'One URL fragment per line; a page matches when its URL contains the fragment. Leave empty to show everywhere.', 'pushfeedback' ); ?></p></td>
+						<p class="description"><?php esc_html_e( 'One URL fragment per line. A page matches when its URL contains the fragment. Leave empty to show everywhere.', 'pushfeedback' ); ?></p></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="pf-exclude-urls"><?php esc_html_e( 'Never show on URLs containing', 'pushfeedback' ); ?></label></th>
@@ -1135,6 +1269,7 @@ class PushFeedback_Admin {
 			<?php submit_button(); ?>
 		</form>
 
+		<?php self::render_notifications_card(); ?>
 		<?php self::render_dashboard_card(); ?>
 		<?php
 	}
@@ -1168,12 +1303,157 @@ class PushFeedback_Admin {
 					<button type="button" class="button" id="pf-siteurl-cancel"><?php esc_html_e( 'Cancel', 'pushfeedback' ); ?></button>
 					<span class="pf-siteurl-error" style="display:none;"></span>
 				</form>
-				<p class="description pf-siteurl-help" style="display:none;"><?php esc_html_e( 'Feedback submissions are only accepted from this URL\'s domain. Point it at this site if you have moved domains.', 'pushfeedback' ); ?></p>
+				<p class="description pf-siteurl-help" style="display:none;"><?php esc_html_e( 'Feedback is only accepted from this URL\'s domain. Point it at this site if you have moved domains.', 'pushfeedback' ); ?></p>
 			<?php else : ?>
 				<span class="description"><?php esc_html_e( '(finish setup on the Feedback page to edit)', 'pushfeedback' ); ?></span>
 			<?php endif; ?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Notifications step: who gets emailed, and an on/off switch.
+	 *
+	 * Its own card rather than a section inside the widget settings form:
+	 * recipients live on the server, so this posts to admin-post.php and
+	 * PATCHes the API, and a form cannot be nested inside the options.php
+	 * form the Appearance/Behavior/Text sections belong to. The plugin holds
+	 * no plan logic: the allowance and whether it has run out are read from
+	 * the API on the Feedback page, and the link out covers the rest.
+	 */
+	private static function render_notifications_card() {
+		if ( ! PushFeedback_Settings::has_api_key() ) {
+			return;
+		}
+		$state      = PushFeedback_Settings::notification_settings();
+		$recipients = isset( $state['emails'] ) ? $state['emails'] : array();
+		$enabled    = ! empty( $state['enabled'] );
+		$known      = ! empty( $state['known'] );
+		?>
+		<div class="card pushfeedback-card">
+			<?php self::step_header( '4', __( 'Notifications', 'pushfeedback' ), __( 'Get an email as soon as someone sends feedback.', 'pushfeedback' ) ); ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="pf-notifications-form">
+				<input type="hidden" name="action" value="pushfeedback_update_notifications" />
+				<?php wp_nonce_field( 'pushfeedback_update_notifications' ); ?>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Email notifications', 'pushfeedback' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" name="pushfeedback_notifications_enabled" value="1" <?php checked( $enabled ); ?> />
+								<?php esc_html_e( 'Email me when feedback arrives', 'pushfeedback' ); ?>
+							</label>
+							<?php if ( ! $known ) : ?>
+								<p class="description"><?php esc_html_e( 'Not loaded from PushFeedback yet. Saving here sets it for the project.', 'pushfeedback' ); ?></p>
+							<?php endif; ?>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="pf-notification-email"><?php esc_html_e( 'Send to', 'pushfeedback' ); ?></label></th>
+						<td>
+							<?php
+							// One field, identical on every plan. Further addresses are
+							// added in PushFeedback, which keeps every rule about how
+							// many there may be out of the plugin entirely.
+							$first = isset( $recipients[0] ) ? $recipients[0] : '';
+							$extra = count( $recipients ) > 1 ? count( $recipients ) - 1 : 0;
+							?>
+							<input type="email" id="pf-notification-email" name="pushfeedback_notification_email" class="regular-text" value="<?php echo esc_attr( $first ); ?>" placeholder="you@example.com" />
+							<p class="description">
+								<?php if ( $extra > 0 ) : ?>
+									<?php
+									printf(
+										/* translators: %d: how many further addresses are set in PushFeedback. */
+										esc_html( _n( '%d more address also receives these emails.', '%d more addresses also receive these emails.', $extra, 'pushfeedback' ) ),
+										(int) $extra
+									);
+									?>
+								<?php else : ?>
+									<?php esc_html_e( 'Leave empty to stop sending. To email more people, add them in PushFeedback.', 'pushfeedback' ); ?>
+								<?php endif; ?>
+							</p>
+						</td>
+					</tr>
+				</table>
+				<?php if ( 'free' === PushFeedback_Settings::plan() ) : ?>
+					<p class="description">
+						<?php esc_html_e( 'The free plan emails your first 25 notifications as feedback arrives. After that, feedback keeps arriving and PushFeedback sends a monthly summary instead.', 'pushfeedback' ); ?>
+						<a href="<?php echo esc_url( PushFeedback_Settings::notifications_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Send to more addresses in PushFeedback', 'pushfeedback' ); ?></a>
+					</p>
+				<?php endif; ?>
+				<?php submit_button( __( 'Save notifications', 'pushfeedback' ) ); ?>
+			</form>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Save the notification recipients and the on/off switch through the API.
+	 *
+	 * Neither is plan-gated: turning notifications off is always allowed, and
+	 * because the allowance counts emails actually sent, switching them off
+	 * preserves whatever is left of it.
+	 */
+	public static function handle_update_notifications() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'pushfeedback' ) );
+		}
+		check_admin_referer( 'pushfeedback_update_notifications' );
+
+		if ( ! PushFeedback_Settings::has_api_key() ) {
+			self::redirect_to( self::settings_url(), array( 'pf_notice' => 'notifications_unauthorized' ) );
+		}
+
+		$raw     = isset( $_POST['pushfeedback_notification_email'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['pushfeedback_notification_email'] ) ) ) : '';
+		$enabled = ! empty( $_POST['pushfeedback_notifications_enabled'] );
+
+		if ( '' !== $raw && ! is_email( $raw ) ) {
+			self::redirect_to( self::settings_url(), array( 'pf_notice' => 'notifications_invalid' ) );
+		}
+
+		// The form edits the first recipient only. Any further addresses were
+		// added in PushFeedback, so carry them through untouched: sending just
+		// this field would silently delete them.
+		$stored = PushFeedback_Settings::notification_settings();
+		$rest   = isset( $stored['emails'] ) ? array_slice( (array) $stored['emails'], 1 ) : array();
+		$emails = '' === $raw ? $rest : array_merge( array( sanitize_email( $raw ) ), $rest );
+		$emails = array_slice( array_values( array_unique( $emails ) ), 0, self::MAX_NOTIFICATION_EMAILS );
+
+		$result = PushFeedback_API::update_project_settings(
+			PushFeedback_Settings::api_project(),
+			PushFeedback_Settings::api_key(),
+			array(
+				'notification_emails'   => $emails,
+				'notifications_enabled' => $enabled,
+			)
+		);
+
+		if ( is_wp_error( $result ) ) {
+			$code   = $result->get_error_code();
+			$notice = 'network_error';
+			if ( 'pushfeedback_forbidden' === $code ) {
+				// The service declined the change itself -- a plan rule, or a
+				// missing scope. Only it knows which, so repeat what it said
+				// instead of guessing at a cause here.
+				$notice = 'notifications_forbidden';
+				set_transient( 'pushfeedback_notify_error', $result->get_error_message(), MINUTE_IN_SECONDS );
+			} elseif ( 'pushfeedback_unauthorized' === $code || 'pushfeedback_not_found' === $code ) {
+				$notice = 'notifications_unauthorized';
+			} elseif ( 'pushfeedback_bad_request' === $code ) {
+				$notice = 'notifications_invalid';
+			}
+			self::redirect_to( self::settings_url(), array( 'pf_notice' => $notice ) );
+		}
+
+		// The API echoes what it stored, and that wins. When it echoes nothing
+		// (the fields are additive, so an older API accepts the PATCH without
+		// returning them) fall back to what was just submitted, so the row
+		// never reports "off" for a switch the user has just turned on.
+		PushFeedback_Settings::save_notification_settings(
+			is_array( $result['notification_emails'] ) ? $result['notification_emails'] : $emails,
+			null !== $result['notifications_enabled'] ? $result['notifications_enabled'] : $enabled
+		);
+		self::redirect_to( self::settings_url(), array( 'pf_notice' => 'notifications_updated' ) );
 	}
 
 	/**

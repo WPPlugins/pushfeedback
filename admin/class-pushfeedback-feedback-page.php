@@ -27,9 +27,45 @@ class PushFeedback_Feedback_Page {
 	const PER_PAGE = 25;
 
 	/**
-	 * Free plan entry limit.
+	 * Nonce action for the Refresh button.
 	 */
-	const FREE_PLAN_LIMIT = 25;
+	const REFRESH_ACTION = 'pushfeedback_refresh_feedback';
+
+	/**
+	 * Drop the cached copy of the page being viewed, when asked to.
+	 *
+	 * Runs before the screen renders. Feedback pages are cached for
+	 * CACHE_FRESH_SECONDS so that opening the screen does not call the API
+	 * every time, which also means an entry sent moments ago is not there yet.
+	 * Rather than shorten that window for everyone, let the reader ask.
+	 *
+	 * Redirects to the clean URL afterwards, so reloading does not refetch and
+	 * the nonce is not left sitting in the address bar.
+	 */
+	public static function maybe_handle_refresh() {
+		if ( ! isset( $_GET['pf_refresh'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the nonce is checked immediately below.
+			return;
+		}
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		check_admin_referer( self::REFRESH_ACTION );
+
+		$page = self::current_page();
+		if ( PushFeedback_Settings::has_api_key() ) {
+			delete_transient(
+				PushFeedback_Settings::FEEDBACK_CACHE_PREFIX
+				. PushFeedback_Settings::feedback_cache_id( PushFeedback_Settings::api_key(), $page )
+			);
+		}
+
+		$url = add_query_arg( 'pf_notice', 'refreshed', PushFeedback_Admin::feedback_url() );
+		if ( $page > 1 ) {
+			$url = add_query_arg( 'pf_page', $page, $url );
+		}
+		wp_safe_redirect( $url );
+		exit;
+	}
 
 	/**
 	 * Current 1-based list page from the query string.
@@ -114,6 +150,17 @@ class PushFeedback_Feedback_Page {
 		$page   = self::current_page();
 		$result = self::fetch_page( $page );
 
+		// Entries removed elsewhere can shrink the list under a reader sitting
+		// past page 1. Fall back to the first page rather than reporting the
+		// key as broken, which is what the shared 404 used to look like.
+		if ( is_wp_error( $result ) && 'pushfeedback_page_out_of_range' === $result->get_error_code() && $page > 1 ) {
+			$page   = 1;
+			$result = self::fetch_page( $page );
+			if ( ! is_wp_error( $result ) ) {
+				echo '<div class="notice notice-info is-dismissible"><p>' . esc_html__( 'That page no longer exists, so this is the first page.', 'pushfeedback' ) . '</p></div>';
+			}
+		}
+
 		if ( is_wp_error( $result ) ) {
 			$code = $result->get_error_code();
 			if ( 'pushfeedback_unauthorized' === $code || 'pushfeedback_forbidden' === $code ) {
@@ -193,18 +240,17 @@ class PushFeedback_Feedback_Page {
 	 * @param int   $page Current page.
 	 */
 	private static function render_list( $data, $page ) {
-		$results      = isset( $data['results'] ) && is_array( $data['results'] ) ? $data['results'] : array();
-		$count        = isset( $data['count'] ) ? $data['count'] : null;
-		$locked_count = isset( $data['locked_count'] ) ? max( 0, (int) $data['locked_count'] ) : 0;
+		$results       = isset( $data['results'] ) && is_array( $data['results'] ) ? $data['results'] : array();
+		$count         = isset( $data['count'] ) ? $data['count'] : null;
+		$notifications = isset( $data['notifications'] ) && is_array( $data['notifications'] ) ? $data['notifications'] : null;
 
 		if ( empty( $results ) && 1 === $page ) {
 			self::render_empty_state();
 			return;
 		}
 
-		$dashboard = trailingslashit( PUSHFEEDBACK_API_BASE );
 		?>
-		<?php self::render_locked_notice( $locked_count ); ?>
+		<?php self::render_notifications_notice( $notifications ); ?>
 		<?php self::render_tablenav( $data, $page, 'top' ); ?>
 		<table class="wp-list-table widefat fixed striped pushfeedback-feedback-table">
 			<thead>
@@ -213,21 +259,15 @@ class PushFeedback_Feedback_Page {
 					<th scope="col" class="pf-col-message"><?php esc_html_e( 'Message', 'pushfeedback' ); ?></th>
 					<th scope="col" class="pf-col-page"><?php esc_html_e( 'Page', 'pushfeedback' ); ?></th>
 					<th scope="col" class="pf-col-shot"><?php esc_html_e( 'Screenshot', 'pushfeedback' ); ?></th>
-					<th scope="col" class="pf-col-status"><?php esc_html_e( 'Status', 'pushfeedback' ); ?></th>
 					<th scope="col" class="pf-col-date"><?php esc_html_e( 'Date', 'pushfeedback' ); ?></th>
 				</tr>
 			</thead>
 			<tbody>
 				<?php foreach ( $results as $entry ) : ?>
-					<?php $is_locked = ! empty( $entry['locked'] ); // Absent on today's API and on pre-existing cached pages: nothing is locked. ?>
-					<?php // No per-entry deep link is knowable (dashboard paths are team-scoped and the API does not expose the team slug), so rows open the dashboard root. For locked rows that is also where the upgrade path lives. ?>
-					<tr<?php echo $is_locked ? ' class="pf-row-locked"' : ''; ?> data-href="<?php echo esc_url( $dashboard ); ?>" title="<?php esc_attr_e( 'Open your PushFeedback dashboard', 'pushfeedback' ); ?>">
-						<td class="pf-col-rating"><?php if ( $is_locked ) { self::render_lock_icon(); } else { self::render_rating( $entry ); } ?></td>
+					<?php // No per-entry deep link is knowable (dashboard paths are team-scoped and the API does not expose the team slug), so rows open the dashboard root. ?>
+					<tr>
+						<td class="pf-col-rating"><?php self::render_rating( $entry ); ?></td>
 						<td class="pf-col-message">
-							<?php if ( $is_locked ) : ?>
-								<span class="pf-locked-bars" aria-hidden="true"><span class="pf-locked-bar"></span><span class="pf-locked-bar pf-locked-bar--short"></span></span>
-								<span class="screen-reader-text"><?php esc_html_e( 'Locked entry', 'pushfeedback' ); ?></span>
-							<?php else : ?>
 							<span class="pf-message" title="<?php echo esc_attr( $entry['message'] ); ?>">
 								<?php
 								if ( '' === trim( $entry['message'] ) ) {
@@ -240,23 +280,18 @@ class PushFeedback_Feedback_Page {
 							<?php if ( '' !== $entry['email'] ) : ?>
 								<span class="pf-muted pf-email"><?php echo esc_html( $entry['email'] ); ?></span>
 							<?php endif; ?>
+							<?php if ( 'archived' === $entry['status'] ) : ?>
+								<span class="pf-badge-archived"><?php esc_html_e( 'Archived', 'pushfeedback' ); ?></span>
 							<?php endif; ?>
 						</td>
 						<td class="pf-col-page">
 							<span title="<?php echo esc_attr( $entry['url'] ); ?>"><?php echo esc_html( self::page_path( $entry['url'] ) ); ?></span>
 						</td>
 						<td class="pf-col-shot">
-							<?php if ( ! $is_locked && '' !== $entry['screenshot_url'] ) : ?>
-								<a class="pf-shot-chip" href="<?php echo esc_url( $entry['screenshot_url'] ); ?>" target="_blank" rel="noopener">
+							<?php if ( $entry['has_screenshot'] ) : ?>
+								<a class="pf-shot-chip" href="<?php echo esc_url( PushFeedback_Settings::entry_url( isset( $entry['slug'] ) ? $entry['slug'] : '' ) ); ?>" target="_blank" rel="noopener" title="<?php esc_attr_e( 'Open this entry in PushFeedback to see the screenshot', 'pushfeedback' ); ?>">
 									<span class="dashicons dashicons-camera" aria-hidden="true"></span><?php esc_html_e( 'View', 'pushfeedback' ); ?>
 								</a>
-							<?php elseif ( ! $is_locked && $entry['has_screenshot'] ) : ?>
-								<span class="pf-shot-chip pf-shot-chip--plain"><span class="dashicons dashicons-camera" aria-hidden="true"></span><?php esc_html_e( 'Screenshot', 'pushfeedback' ); ?></span>
-							<?php endif; ?>
-						</td>
-						<td class="pf-col-status">
-							<?php if ( 'archived' === $entry['status'] ) : ?>
-								<span class="pf-badge-archived"><?php esc_html_e( 'Archived', 'pushfeedback' ); ?></span>
 							<?php endif; ?>
 						</td>
 						<td class="pf-col-date"><?php echo esc_html( self::relative_time( $entry['created_at'] ) ); ?></td>
@@ -265,52 +300,58 @@ class PushFeedback_Feedback_Page {
 			</tbody>
 		</table>
 		<?php self::render_tablenav( $data, $page, 'bottom' ); ?>
-		<?php self::render_usage_line( $count, $locked_count ); ?>
+		<?php self::render_retention_line(); ?>
 		<?php
 	}
 
 	/**
-	 * Notice above the list when the API reports locked entries (free plan,
-	 * beyond the readable limit). This is the primary over-limit message; the
-	 * bottom usage line only echoes the numbers.
-	 *
-	 * @param int $locked_count Locked entries reported by the API.
+	 * Free-plan footnote: screenshots are the one part of an entry that goes
+	 * away, so say it where the entries are rather than only in the readme.
+	 * Informational -- nothing here decides what the plugin will do.
 	 */
-	private static function render_locked_notice( $locked_count ) {
-		if ( $locked_count < 1 ) {
+	private static function render_retention_line() {
+		if ( 'free' !== PushFeedback_Settings::plan() ) {
+			return;
+		}
+		?>
+		<p class="description pushfeedback-retention-line">
+			<?php
+			printf(
+				/* translators: 1: opening bold tag, 2: closing bold tag. */
+				esc_html__( 'On the free plan, %1$sscreenshots%2$s are kept for %1$s30 days%2$s.', 'pushfeedback' ),
+				'<strong>',
+				'</strong>'
+			);
+			?>
+			<a href="<?php echo esc_url( PushFeedback_Settings::upgrade_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade to keep them', 'pushfeedback' ); ?></a>
+		</p>
+		<?php
+	}
+
+	/**
+	 * Notice above the list when the notification allowance has run out.
+	 *
+	 * Nothing is hidden: every entry below is readable. What ran out is the
+	 * free plan's email allowance, so the notice explains that and nothing
+	 * else. State comes from the API; the plugin holds no plan logic.
+	 *
+	 * @param array|null $notifications Notification state, or null when the
+	 *                                  API did not report any.
+	 */
+	private static function render_notifications_notice( $notifications ) {
+		if ( ! is_array( $notifications ) || empty( $notifications['paused'] ) ) {
 			return;
 		}
 		?>
 		<div class="notice notice-info pushfeedback-locked-notice">
 			<p>
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: 1: number of locked entries, 2: free plan readable entry limit. */
-						_n(
-							'%1$s entry is locked. The free plan includes %2$s readable entries.',
-							'%1$s entries are locked. The free plan includes %2$s readable entries.',
-							$locked_count,
-							'pushfeedback'
-						),
-						number_format_i18n( $locked_count ),
-						number_format_i18n( self::FREE_PLAN_LIMIT )
-					)
-				);
-				?>
+				<?php esc_html_e( 'Notifications are paused. You have used your plan\'s allowance. Feedback keeps arriving and every entry stays readable.', 'pushfeedback' ); ?>
 				<a href="<?php echo esc_url( PushFeedback_Settings::upgrade_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'See plans', 'pushfeedback' ); ?></a>
 			</p>
 		</div>
 		<?php
 	}
 
-	/**
-	 * Lock glyph shown in the rating column of a locked row (the API also
-	 * redacts the rating on locked entries, so the lock takes that slot).
-	 */
-	private static function render_lock_icon() {
-		echo '<span class="pf-lock-icon" title="' . esc_attr__( 'Locked entry', 'pushfeedback' ) . '"><span class="dashicons dashicons-lock" aria-hidden="true"></span><span class="screen-reader-text">' . esc_html__( 'Locked entry', 'pushfeedback' ) . '</span></span>';
-	}
 
 	/**
 	 * Empty state per spec.
@@ -338,22 +379,49 @@ class PushFeedback_Feedback_Page {
 		$has_prev    = ! empty( $data['previous'] ) || $page > 1;
 		$has_next    = ! empty( $data['next'] );
 
-		if ( null !== $total_pages && $total_pages <= 1 && ! $has_prev && ! $has_next ) {
-			if ( 'bottom' === $which || null === $count ) {
-				return;
-			}
-			// Single page: still show the item count on top.
+		// Nothing to page through: the bottom bar would be empty, but the top
+		// one still carries the count and the refresh button. ($count can only
+		// be null when $total_pages is too, so it needs no separate test.)
+		if ( null !== $total_pages && $total_pages <= 1 && ! $has_prev && ! $has_next && 'bottom' === $which ) {
+			return;
 		}
 
 		$base = PushFeedback_Admin::feedback_url();
 		?>
 		<div class="tablenav <?php echo esc_attr( $which ); ?>">
+			<?php if ( 'top' === $which ) : ?>
+				<?php
+				// The list is served from a 60-second cache, so an entry sent
+				// seconds ago is not visible yet. This drops the cached page
+				// for the view being looked at and reloads it.
+				$refresh_url = wp_nonce_url(
+					add_query_arg(
+						array(
+							'pf_page'    => $page,
+							'pf_refresh' => '1',
+						),
+						$base
+					),
+					self::REFRESH_ACTION
+				);
+				?>
+				<div class="pushfeedback-actions">
+					<a class="button" href="<?php echo esc_url( $refresh_url ); ?>">
+						<span class="dashicons dashicons-update" aria-hidden="true"></span>
+						<?php esc_html_e( 'Refresh', 'pushfeedback' ); ?>
+					</a>
+					<a class="button" href="<?php echo esc_url( trailingslashit( PUSHFEEDBACK_API_BASE ) ); ?>" target="_blank" rel="noopener">
+						<span class="dashicons dashicons-external" aria-hidden="true"></span>
+						<?php esc_html_e( 'Manage feedback', 'pushfeedback' ); ?>
+					</a>
+				</div>
+			<?php endif; ?>
 			<div class="tablenav-pages">
 				<?php if ( null !== $count ) : ?>
 					<span class="displaying-num">
 						<?php
 						/* translators: %s: number of feedback entries. */
-						echo esc_html( sprintf( _n( '%s item', '%s items', $count, 'pushfeedback' ), number_format_i18n( $count ) ) );
+						echo esc_html( sprintf( _n( '%s entry', '%s entries', $count, 'pushfeedback' ), number_format_i18n( $count ) ) );
 						?>
 					</span>
 				<?php endif; ?>
@@ -392,47 +460,6 @@ class PushFeedback_Feedback_Page {
 		<?php
 	}
 
-	/**
-	 * Usage line at the bottom: entry count plus a "See plans" link.
-	 *
-	 * When entries are locked, the notice above the list carries the
-	 * over-limit message, so this line only restates the split instead of
-	 * repeating the "N of 25" framing.
-	 *
-	 * @param int|null $count        Total entries, when the API provided it.
-	 * @param int      $locked_count Locked entries reported by the API.
-	 */
-	private static function render_usage_line( $count, $locked_count = 0 ) {
-		if ( null === $count ) {
-			return;
-		}
-		echo '<p class="description pushfeedback-usage-line">';
-		if ( $locked_count > 0 ) {
-			// The server locking entries is authoritative for the plan, even if
-			// the locally cached plan slug is stale.
-			echo esc_html(
-				sprintf(
-					/* translators: 1: free plan readable entry limit, 2: number of locked entries. */
-					_n(
-						'%1$s readable entries on the free plan · %2$s locked.',
-						'%1$s readable entries on the free plan · %2$s locked.',
-						$locked_count,
-						'pushfeedback'
-					),
-					number_format_i18n( self::FREE_PLAN_LIMIT ),
-					number_format_i18n( $locked_count )
-				)
-			);
-		} elseif ( 'free' === PushFeedback_Settings::plan() ) {
-			/* translators: 1: entries used, 2: free plan limit. */
-			echo esc_html( sprintf( __( '%1$s of %2$s free plan entries used.', 'pushfeedback' ), number_format_i18n( $count ), number_format_i18n( self::FREE_PLAN_LIMIT ) ) );
-		} else {
-			/* translators: %s: number of feedback entries. */
-			echo esc_html( sprintf( _n( '%s entry collected.', '%s entries collected.', $count, 'pushfeedback' ), number_format_i18n( $count ) ) );
-		}
-		echo ' <a href="' . esc_url( PushFeedback_Settings::upgrade_url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'See plans', 'pushfeedback' ) . '</a>';
-		echo '</p>';
-	}
 
 	/**
 	 * Rating glyph: thumbs up/down or stars, from rating_mode plus the

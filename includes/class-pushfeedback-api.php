@@ -168,8 +168,6 @@ class PushFeedback_API {
 	 *     @type int|null $count        Total entries, null when the API omits it.
 	 *     @type bool     $next         Whether a next page exists.
 	 *     @type bool     $previous     Whether a previous page exists.
-	 *     @type int      $locked_count Entries locked behind the free plan limit
-	 *                                  (0 when the API omits the field).
 	 *     @type array[]  $results      Normalized feedback entries.
 	 * }
 	 */
@@ -195,6 +193,14 @@ class PushFeedback_API {
 			return new WP_Error( 'pushfeedback_forbidden', __( 'The API key does not allow reading feedback.', 'pushfeedback' ) );
 		}
 		if ( 404 === $status ) {
+			// The list endpoint answers 404 for a page past the end as well as
+			// for a project the key cannot see. Past page 1 the paging
+			// explanation is the likely one, and it must not be reported as a
+			// broken key: entries removed elsewhere shrink the list under a
+			// reader who is sitting on the last page.
+			if ( $page > 1 ) {
+				return new WP_Error( 'pushfeedback_page_out_of_range', __( 'That page of feedback no longer exists.', 'pushfeedback' ) );
+			}
 			return new WP_Error( 'pushfeedback_not_found', __( 'The API key does not belong to this project.', 'pushfeedback' ) );
 		}
 		if ( 200 !== $status ) {
@@ -222,12 +228,37 @@ class PushFeedback_API {
 		}
 
 		return array(
-			'count'        => isset( $data['count'] ) && is_numeric( $data['count'] ) ? (int) $data['count'] : null,
-			'next'         => ! empty( $data['next'] ),
-			'previous'     => ! empty( $data['previous'] ),
-			// Additive field: absent on today's API, meaning nothing is locked.
-			'locked_count' => isset( $data['locked_count'] ) && is_numeric( $data['locked_count'] ) ? max( 0, (int) $data['locked_count'] ) : 0,
-			'results'      => $results,
+			'count'         => isset( $data['count'] ) && is_numeric( $data['count'] ) ? (int) $data['count'] : null,
+			'next'          => ! empty( $data['next'] ),
+			'previous'      => ! empty( $data['previous'] ),
+			// Additive field: the team's per-entry email allowance. Absent on
+			// older API versions, which is why the caller must treat a null
+			// state as "unknown" and simply say nothing about notifications.
+			'notifications' => self::normalize_notifications( $data ),
+			'results'       => $results,
+		);
+	}
+
+	/**
+	 * Normalize the additive email_notifications envelope field.
+	 *
+	 * The limit is deliberately read from the server rather than hardcoded
+	 * here: the free allowance is a server-side rule, and a copy in the plugin
+	 * would need a plugin release every time it changed.
+	 *
+	 * @param array $data Decoded list response.
+	 * @return array|null array( 'sent' => int, 'limit' => int|null, 'paused' => bool ) or null when absent.
+	 */
+	private static function normalize_notifications( $data ) {
+		if ( ! isset( $data['email_notifications'] ) || ! is_array( $data['email_notifications'] ) ) {
+			return null;
+		}
+		$state = $data['email_notifications'];
+		return array(
+			'sent'   => isset( $state['sent'] ) && is_numeric( $state['sent'] ) ? max( 0, (int) $state['sent'] ) : 0,
+			// null means unlimited, which is not the same as zero.
+			'limit'  => isset( $state['limit'] ) && is_numeric( $state['limit'] ) ? max( 0, (int) $state['limit'] ) : null,
+			'paused' => ! empty( $state['paused'] ),
 		);
 	}
 
@@ -237,22 +268,58 @@ class PushFeedback_API {
 	 *
 	 * @param string $project Project slug.
 	 * @param string $api_key API key (requires the project:manage scope).
-	 * @param array  $fields  Fields to update. Currently: 'url' (string).
+	 * @param array  $fields  Fields to update: 'url' (string),
+	 *                        'notification_emails' (string[]) and
+	 *                        'notifications_enabled' (bool).
 	 * @return array|WP_Error {
-	 *     @type string $url     Primary site URL stored by the API.
-	 *     @type string $project Project slug.
+	 *     @type string        $url                   Primary site URL stored by the API.
+	 *     @type string        $project               Project slug.
+	 *     @type string[]|null $notification_emails   Recipients stored by the API,
+	 *                                                null when the response omits them.
+	 *     @type bool|null     $notifications_enabled Whether per-entry email is on,
+	 *                                                null when the response omits it.
 	 * }
 	 */
 	public static function update_project_settings( $project, $api_key, $fields ) {
+		return self::project_settings_request( $project, $api_key, 'PATCH', $fields );
+	}
+
+	/**
+	 * Read the settings the API has stored for the project.
+	 *
+	 * The plugin is not the only writer: the same fields can be changed in the
+	 * PushFeedback dashboard, so the settings screen has to ask rather than
+	 * replay whatever it last sent.
+	 *
+	 * @param string $project Project slug.
+	 * @param string $api_key API key (requires the project:manage scope).
+	 * @return array|WP_Error Same shape as update_project_settings().
+	 */
+	public static function get_project_settings( $project, $api_key ) {
+		return self::project_settings_request( $project, $api_key, 'GET', null );
+	}
+
+	/**
+	 * Shared transport for the project settings endpoint.
+	 *
+	 * @param string     $project Project slug.
+	 * @param string     $api_key API key (requires the project:manage scope).
+	 * @param string     $method  HTTP method.
+	 * @param array|null $fields  Body for writes, null for reads.
+	 * @return array|WP_Error
+	 */
+	private static function project_settings_request( $project, $api_key, $method, $fields ) {
 		$url             = self::api_base() . '/projects/' . rawurlencode( $project ) . '/settings/';
 		$args            = self::request_args();
-		$args['method']  = 'PATCH';
+		$args['method']  = $method;
 		$args['headers'] = array(
 			'Authorization' => 'Api-Key ' . $api_key,
 			'Content-Type'  => 'application/json',
 		);
-		$args['body']    = wp_json_encode( $fields );
-		$response        = wp_remote_request( $url, $args );
+		if ( null !== $fields ) {
+			$args['body'] = wp_json_encode( $fields );
+		}
+		$response = wp_remote_request( $url, $args );
 
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error( 'pushfeedback_http_error', __( 'Could not reach PushFeedback.', 'pushfeedback' ) );
@@ -270,7 +337,7 @@ class PushFeedback_API {
 		if ( 403 === $status ) {
 			// The API names the missing scope or plan requirement in a JSON
 			// error field.
-			$message = self::error_message_from_body( $data, __( 'This API key cannot update project settings.', 'pushfeedback' ) );
+			$message = self::error_message_from_body( $data, __( 'This API key cannot manage project settings.', 'pushfeedback' ) );
 			return new WP_Error( 'pushfeedback_forbidden', $message );
 		}
 		if ( 404 === $status ) {
@@ -284,9 +351,25 @@ class PushFeedback_API {
 			return new WP_Error( 'pushfeedback_http_error', __( 'PushFeedback returned an unexpected response.', 'pushfeedback' ) );
 		}
 
+		// Both notification fields are additive and stay null when the response
+		// does not carry them, so the caller can tell "the server said off"
+		// apart from "the server said nothing" and keep the two from being
+		// cached as the same thing.
+		$emails = null;
+		if ( isset( $data['notification_emails'] ) && is_array( $data['notification_emails'] ) ) {
+			$emails = array();
+			foreach ( $data['notification_emails'] as $email ) {
+				if ( is_string( $email ) && '' !== trim( $email ) ) {
+					$emails[] = sanitize_email( trim( $email ) );
+				}
+			}
+		}
+
 		return array(
-			'url'     => isset( $data['url'] ) && is_string( $data['url'] ) ? esc_url_raw( $data['url'] ) : '',
-			'project' => isset( $data['project'] ) && is_string( $data['project'] ) ? sanitize_text_field( $data['project'] ) : $project,
+			'url'                   => isset( $data['url'] ) && is_string( $data['url'] ) ? esc_url_raw( $data['url'] ) : '',
+			'project'               => isset( $data['project'] ) && is_string( $data['project'] ) ? sanitize_text_field( $data['project'] ) : $project,
+			'notification_emails'   => $emails,
+			'notifications_enabled' => isset( $data['notifications_enabled'] ) ? ! empty( $data['notifications_enabled'] ) : null,
 		);
 	}
 
@@ -333,7 +416,9 @@ class PushFeedback_API {
 		}
 
 		return array(
-			'id'             => isset( $item['id'] ) ? (int) $item['id'] : 0,
+			// Identifies the entry in the dashboard, for the per-entry link.
+			// Additive: an API that omits it just yields no per-entry link.
+			'slug'           => isset( $item['slug'] ) && is_string( $item['slug'] ) ? sanitize_key( $item['slug'] ) : '',
 			'message'        => isset( $item['message'] ) && is_string( $item['message'] ) ? $item['message'] : '',
 			'rating'         => $rating,
 			'rating_mode'    => isset( $item['rating_mode'] ) && is_string( $item['rating_mode'] ) ? $item['rating_mode'] : 'stars',
@@ -343,7 +428,6 @@ class PushFeedback_API {
 			'has_screenshot' => ! empty( $item['has_screenshot'] ),
 			'screenshot_url' => $screenshot_url,
 			'created_at'     => isset( $item['created_at'] ) && is_string( $item['created_at'] ) ? $item['created_at'] : '',
-			'locked'         => ! empty( $item['locked'] ),
 		);
 	}
 

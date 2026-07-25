@@ -512,17 +512,10 @@
 			}
 		} );
 
-		// Feedback list rows open the entry's home in the dashboard. Real
-		// links inside the row (screenshot chip) keep their own behavior.
-		$( document ).on( 'click', '.pushfeedback-feedback-table tbody tr[data-href]', function ( e ) {
-			if ( $( e.target ).closest( 'a, button' ).length ) {
-				return;
-			}
-			var href = $( this ).data( 'href' );
-			if ( href ) {
-				window.open( href, '_blank', 'noopener' );
-			}
-		} );
+
+		// Notifications live in their own card with the fields always visible,
+		// so there is no view/edit toggle to wire up. Recipients are validated
+		// server-side (and again by the API), so there is nothing to check here.
 
 		// Site URL row: view <-> edit toggle plus client-side URL validation
 		// (the server re-validates before calling the API).

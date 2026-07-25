@@ -4,7 +4,7 @@ Tags: feedback, feedback widget, feedback button, user feedback, bug report
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,48 +12,52 @@ Feedback widget with a floating button. Visitors rate pages, comment, and send a
 
 == Description ==
 
-PushFeedback adds a feedback widget to your WordPress site.
-Visitors click a feedback button, answer "Was this page helpful?", write a message, and attach an annotated screenshot, all without leaving the page.
-Every entry lands in your PushFeedback dashboard and in wp-admin, so you hear about confusing pages and bugs instead of silence.
+PushFeedback adds a customizable **feedback widget** to your WordPress site. 
 
-It fits any WordPress site: a blog, a shop, a membership site, a client build, or docs. The widget restyles to match your brand, so it looks native, not bolted on.
+Visitors can rate a page, leave a comment, and attach an annotated screenshot without leaving your site. Feedback appears in your PushFeedback dashboard and on a Feedback page in **wp-admin**.
+
+Works with blogs, documentation sites, WooCommerce stores, membership sites, and client projects. The widget uses your own colors and fonts, so it matches your branding.
 
 **What you get**
 
-* **One-click feedback** - a rating and an optional message, with no forms to build
-* **Annotated screenshots** - visitors highlight and comment on what they saw, so bug reports explain themselves
-* **Put it anywhere** - a floating button, an edge tab, the `[pushfeedback]` shortcode inside a post, or a fully embedded form with `[pushfeedback embedded="true"]`, several at once and each configured differently
-* **Make it yours** - colors, button style and roundness, your theme's font, and every label, placeholder and message, with a live preview that updates as you type
-* **Read it in wp-admin** - your latest feedback with ratings, screenshots and the source page, and thumbs or stars to spot problem pages fast
+* **One-click feedback** - visitors rate a page and optionally leave a message, with no forms to build
+* **Annotated screenshots** - visitors highlight and comment on what they saw, so a bug report arrives with visual context
+* **Flexible placement** - a floating button, an edge tab, the `[pushfeedback]` shortcode, or a fully embedded form. Add several widgets with different settings if you need them
+* **Customize everything** - colors, fonts, button style, layout, labels and messages, with a live preview
+* **Read it in wp-admin** - your latest feedback with ratings, screenshots and the source page, and thumbs or stars to spot problem pages
 * **Show it only where it helps** - include / exclude URL rules, and an optional or required email field
-* **Analytics and notifications** - your PushFeedback dashboard adds a sentiment analytics view (busiest pages, what needs attention) and alerts by email, Slack, Jira, Microsoft Teams, webhooks, Zapier or Make
+* **Analytics and integrations** - the PushFeedback dashboard adds a sentiment analytics view and alerts by email, Slack, Jira, Microsoft Teams, webhooks, Zapier or Make
 
 **Free and paid plans**
 
-Every feature in this plugin works on every plan. Plans differ only in what the PushFeedback service stores and shows.
+Every plan includes the same plugin. Plans differ in how PushFeedback stores, delivers, and manages your feedback.
 
-* **Free** - never expires, no credit card. 25 feedback entries, one site, and email notifications.
-* **Past 25 entries** - feedback keeps arriving and is saved. Upgrade to unlock it. Nothing is ever deleted.
-* **Paid plans** - more entries, and notifications to Slack, Jira, Microsoft Teams, webhooks, Zapier and Make.
-* **Unlimited** - unlimited entries and sites, plus AI reports that summarize recurring themes and recommendations.
+* **Free** - never expires, no credit card. One website, unlimited feedback, and every entry stays readable. Your first 25 notifications are emailed as feedback arrives, to one address. After that PushFeedback sends a monthly summary. Screenshots are stored for 30 days.
+* **Paid plans** - an email for every entry with no monthly cap, to as many as three addresses, plus archiving and export, the analytics view, the REST API, and notifications to Slack, Jira, Microsoft Teams, webhooks, Zapier and Make.
+* **Unlimited** - everything in the paid plans across unlimited websites and with seats for your teammates, plus AI reports that summarize recurring themes.
 
-See https://pushfeedback.com/pricing.
+See the [PushFeedback pricing page](https://pushfeedback.com/pricing) for current plans.
 
 **External services**
 
-This plugin relies on PushFeedback, a third-party service, to store and manage feedback entries.
-Data submitted through the widget is sent to app.pushfeedback.com.
-The plugin also contacts app.pushfeedback.com to verify your project ID, load your project configuration, list your feedback entries on the wp-admin Feedback page, and update your project's site URL when you edit it.
-Reading feedback uses an API key stored in your WordPress database. The key is created automatically when you connect. A PushFeedback account is required.
+This plugin relies on [PushFeedback](https://pushfeedback.com), a third-party service, to store and manage feedback entries. A PushFeedback account is required.
 
-* Terms of service: https://pushfeedback.com/terms
-* Privacy policy: https://pushfeedback.com/privacy
+Data submitted through the widget is sent to pushfeedback.com.
+
+The plugin also contacts PushFeedback to verify your project ID, load your project configuration, list your feedback entries on the wp-admin Feedback page, and update your project's site URL and email notification settings when you edit them.
+
+Those requests use an API key stored in your WordPress database. The key is created automatically when you connect.
+
+* [Terms of service](https://pushfeedback.com/terms)
+* [Privacy policy](https://pushfeedback.com/privacy)
 
 By default the widget uses your theme's font and makes no other third-party requests.
-If you disable "Use theme font" in the settings, the widget loads the Inter font from Google Fonts (fonts.googleapis.com) in the visitor's browser. See the Google privacy policy at https://policies.google.com/privacy.
-If you enable spam protection in your PushFeedback project settings, the widget loads Google reCAPTCHA from google.com on your pages, subject to the same Google policies.
 
-The bundled widget library is the `pushfeedback` npm package (https://www.npmjs.com/package/pushfeedback), MIT licensed, which is GPL-compatible.
+If you disable **Use theme font**, the widget loads the Inter font from Google Fonts. See the [Google privacy policy](https://policies.google.com/privacy).
+
+If you enable spam protection in your PushFeedback project settings, the widget loads Google reCAPTCHA, subject to the same Google policies.
+
+The bundled widget library is the [`pushfeedback` npm package](https://www.npmjs.com/package/pushfeedback), MIT licensed.
 
 == Installation ==
 
@@ -68,54 +72,75 @@ The bundled widget library is the `pushfeedback` npm package (https://www.npmjs.
 
 Install the plugin, connect a free PushFeedback account, and the floating feedback button is live on every page. No code needed. To place the button inside a page or post instead, use the `[pushfeedback]` shortcode.
 
-= How do I add a "Was this page helpful?" button? =
-
-That is the widget's default rating question. Leave the rating on thumbs up / down and visitors see "Was this page helpful?" when they open the feedback widget. You can reword it, or switch to a five-star rating, in the settings.
-
 = Can visitors send screenshots with their feedback? =
 
-Yes. Visitors click "Add a screenshot", capture the page, and can highlight and annotate the image before sending. Screenshots arrive attached to the feedback entry, so you see exactly what they saw. You can turn screenshots off in the settings.
+Yes. Visitors click "Add a screenshot", capture the page, and can highlight and annotate the image before sending. The screenshot arrives attached to the entry, so you get visual feedback rather than a description. You can turn screenshots off in the settings.
 
-= Is there a free plan? =
+= How do I add a "Was this page helpful?" button? =
 
-Yes. It never expires, needs no credit card, and includes your first 25 feedback entries. After that, feedback keeps arriving and is saved, and you upgrade to unlock it. Paid plans raise or remove the limit, and the Unlimited plan adds AI reports. See https://pushfeedback.com/pricing.
-
-= What happens when I pass 25 entries? =
-
-Nothing breaks, and nothing is deleted. Visitors keep sending feedback and never notice a limit, and entries keep being saved to your account and delivered to your integrations. Your first 25 stay visible, and newer ones are locked until you upgrade.
-The moment you upgrade, every locked entry unlocks, because it was stored all along.
-
-= How do I remove the "Powered by PushFeedback" branding? =
-
-It is already hidden. The widget shows no "Powered by PushFeedback" link unless you turn it on in the PushFeedback settings in wp-admin (Branding), so a fresh install has no branding on the front end.
-
-= Where is my feedback stored? =
-
-Feedback entries are stored in your PushFeedback account on app.pushfeedback.com, not in your WordPress database.
-You can read the latest entries on the Feedback page in wp-admin.
-Disconnecting or uninstalling the plugin never deletes your feedback.
-
-= Is it GDPR-friendly? =
-
-The widget collects only what the visitor submits: their message, an optional rating, an optional email address, and an optional screenshot.
-You can enable a privacy-policy consent checkbox in the widget settings.
-By default no third-party fonts or scripts load in the visitor's browser. See the PushFeedback privacy policy at https://pushfeedback.com/privacy.
-
-= Does it slow my site down? =
-
-No. The widget loads as a single deferred script (a web component) served from your own site, and only renders a small button until a visitor opens it.
-
-= Can I use it without a PushFeedback account? =
-
-No. The plugin is a connector for the PushFeedback service, and entries are stored in your PushFeedback account. The free plan takes about two minutes to set up.
+That is the widget's default rating question. Leave the rating on thumbs up / down and visitors see "Was this page helpful?" when they open the widget. You can reword it, or switch to a five-star rating, in the settings.
 
 = Can I put the feedback button inside a page instead of floating? =
 
 Yes. Use the `[pushfeedback]` shortcode anywhere. Add `embedded="true"` to render the form inline, and override any widget option per instance, for example `[pushfeedback button_text="Report a docs issue" modal_position="sidebar-right"]`.
 
+= Can I use more than one widget on the same site? =
+
+Yes, each with its own settings. Run the floating button across your documentation and an embedded form on your contact page, or point a widget at a different project with `[pushfeedback project="<OTHER_PROJECT_ID>"]`. Shortcode widgets work even with the floating button turned off.
+
+= Can I show the widget only on certain pages? =
+
+Yes. The settings take include and exclude URL rules: list a fragment such as `/docs/` to show the widget only on matching pages, or `/checkout/` to keep it off them. Leave both empty to show it everywhere.
+
+= Does it work with page builders like Elementor or Divi? =
+
+Yes. The floating button is added in the site footer, independently of how a page's content is built, so it works with the block editor, Elementor, Divi, Beaver Builder and classic themes. The shortcode works anywhere shortcodes are supported.
+
+= Does it work with WooCommerce? =
+
+Yes. The widget runs on any WordPress site, including WooCommerce stores, and the URL rules let you collect customer feedback on product pages while keeping the widget off cart and checkout.
+
 = Can I change the widget's colors and text? =
 
 Yes. Colors, button style and position, rating mode, and every text string in the widget (titles, placeholders, messages) are editable in the settings, with a live preview that updates as you type.
+
+= Does the widget support dark mode? =
+
+Yes. The widget switches to its dark palette when an ancestor element carries `data-theme="dark"`, usually the `<html>` tag. If your theme already sets that attribute when a visitor picks dark, the widget follows it and there is nothing to do.
+
+Otherwise add it from your child theme's `functions.php`:
+
+`add_filter( 'language_attributes', function ( $output ) { return $output . ' data-theme="dark"'; } );`
+
+That forces dark for everyone, because PHP runs on the server and cannot see the visitor's system preference. See [the WordPress guide](https://docs.pushfeedback.com/installation/wordpress) for how to change individual dark colors.
+
+= Is there a free plan? =
+
+Yes. The free plan never expires, needs no credit card, and lets you collect unlimited feedback on one website. Nothing is locked and nothing is deleted, so every entry stays readable in wp-admin and in your dashboard.
+
+What changes is how feedback is delivered: after your first 25 email notifications, PushFeedback sends a monthly summary instead. Archiving, export, the analytics view and the API are on paid plans, along with Slack, Jira, Microsoft Teams, webhooks, Zapier and Make. See the [PushFeedback pricing page](https://pushfeedback.com/pricing).
+
+= Can I get an email when someone sends feedback? =
+
+Yes. Under **Notifications** in the PushFeedback settings you can turn these emails on or off and choose who receives them. Connecting a new site turns it on and sends to your account address, so the first entry reaches you without any setup.
+
+The free plan sends to one address. Paid plans send to three. Other integrations are configured in the [PushFeedback dashboard](https://pushfeedback.com).
+
+= Where is my feedback stored, and for how long? =
+
+Feedback entries are stored in your PushFeedback account, not in your WordPress database. You can read the latest entries on the Feedback page in wp-admin, and disconnecting or uninstalling the plugin never deletes them.
+
+Each entry's message, rating, page URL and date are kept permanently on every plan. On the free plan, screenshots are kept for 30 days; paid plans keep them for as long as the entry itself.
+
+= Is it GDPR-friendly? =
+
+The widget collects only what the visitor submits: their message, an optional rating, an optional email address, and an optional screenshot.
+You can enable a privacy-policy consent checkbox in the widget settings.
+By default no third-party fonts or scripts load in the visitor's browser. See the [PushFeedback privacy policy](https://pushfeedback.com/privacy).
+
+= Can I use it without a PushFeedback account? =
+
+No. The plugin is a connector for the PushFeedback service, and entries are stored in your PushFeedback account. The free plan takes about two minutes to set up.
 
 == Screenshots ==
 
@@ -126,6 +151,15 @@ Yes. Colors, button style and position, rating mode, and every text string in th
 5. Settings with a live preview: colors, position, and text update as you type.
 
 == Changelog ==
+
+= 1.0.1 =
+* Notifications: a Notifications step in the settings, with an on/off switch and the address feedback is emailed to. Connecting a site now turns email on and sends to your account address.
+* The Feedback page no longer reports a paging error as a rejected API key, and falls back to the first page when entries are removed while you are reading a later one.
+* Reconnecting to a different project no longer carries the previous project's notification settings across, and pasting a project ID clears an API key that belonged to another project.
+* Disconnecting keeps your widget customization, and clears the caches it used to leave behind. Uninstalling now cleans every site on a multisite network.
+* Dropped ~830 KB of unused vendored widget builds from the package.
+* Accessibility: the layout checkboxes announce the setting they control instead of six identical "Enabled" labels.
+* Corrected the free plan description throughout: feedback is unlimited on every plan, and the 25 is a lifetime email-notification allowance.
 
 = 1.0.0 =
 * Initial release: one-click connect, paste-a-project-ID fallback, floating feedback button, full widget customization (essentials plus advanced appearance, layout and text options), URL include/exclude rules, the `[pushfeedback]` shortcode with embedded mode, a wp-admin feedback list, and admin-bar-aware widget positioning for logged-in viewers.

@@ -17,15 +17,24 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class PushFeedback_Settings {
 
-	const OPTION_WIDGET       = 'pushfeedback_widget_settings';
-	const OPTION_PROJECT_KEY  = 'pushfeedback_project_key';
-	const OPTION_PROJECT_NAME = 'pushfeedback_project_name';
-	const OPTION_CONNECTED_AT = 'pushfeedback_connected_at';
-	const OPTION_PLAN         = 'pushfeedback_plan';
-	const OPTION_SCHEMA       = 'pushfeedback_schema_version';
-	const OPTION_API_KEY      = 'pushfeedback_api_key';
-	const OPTION_API_PROJECT  = 'pushfeedback_api_project';
-	const OPTION_SITE_URL     = 'pushfeedback_site_url';
+	const OPTION_WIDGET        = 'pushfeedback_widget_settings';
+	const OPTION_PROJECT_KEY   = 'pushfeedback_project_key';
+	const OPTION_PROJECT_NAME  = 'pushfeedback_project_name';
+	const OPTION_CONNECTED_AT  = 'pushfeedback_connected_at';
+	const OPTION_PLAN          = 'pushfeedback_plan';
+	const OPTION_SCHEMA        = 'pushfeedback_schema_version';
+	const OPTION_API_KEY       = 'pushfeedback_api_key';
+	const OPTION_API_PROJECT   = 'pushfeedback_api_project';
+	const OPTION_SITE_URL      = 'pushfeedback_site_url';
+	const OPTION_NOTIFICATIONS = 'pushfeedback_notifications';
+
+	/**
+	 * Throttles the settings read. Present means the API was asked recently,
+	 * so the settings screen renders from the stored mirror instead. A whole
+	 * name in one literal, never a concatenation, so the wp.org analyzer can
+	 * resolve it.
+	 */
+	const SETTINGS_SYNC_TRANSIENT = 'pushfeedback_settings_synced';
 
 	/**
 	 * Prefix of the per-page feedback list transients. Every feedback
@@ -51,7 +60,7 @@ class PushFeedback_Settings {
 	 * Current settings schema version. Bump when stored defaults change and
 	 * add the upgrade path to maybe_migrate().
 	 */
-	const SCHEMA_VERSION = 2;
+	const SCHEMA_VERSION = 3;
 
 	/**
 	 * All plugin option names (used by disconnect and uninstall).
@@ -69,6 +78,7 @@ class PushFeedback_Settings {
 			self::OPTION_API_KEY,
 			self::OPTION_API_PROJECT,
 			self::OPTION_SITE_URL,
+			self::OPTION_NOTIFICATIONS,
 			'pushfeedback_show_activation_notice',
 		);
 	}
@@ -130,6 +140,83 @@ class PushFeedback_Settings {
 	}
 
 	/**
+	 * Locally cached copy of the server's notification settings, so the
+	 * settings screen can render without an extra API round trip. The server
+	 * stays authoritative: this is only ever written from an API response.
+	 *
+	 * @return array array( 'emails' => string[], 'enabled' => bool )
+	 */
+	public static function notification_settings() {
+		$stored = get_option( self::OPTION_NOTIFICATIONS, array() );
+		if ( ! is_array( $stored ) ) {
+			$stored = array();
+		}
+		return array(
+			'emails'  => isset( $stored['emails'] ) && is_array( $stored['emails'] ) ? $stored['emails'] : array(),
+			// Never guess: the server owns this switch, and a project can be
+			// created with it off. Claiming "on" before an API response has
+			// arrived would tell the site owner mail is going out when none is.
+			'enabled' => isset( $stored['enabled'] ) && ! empty( $stored['enabled'] ),
+			'known'   => isset( $stored['enabled'] ),
+		);
+	}
+
+	/**
+	 * Store the notification settings returned by the API.
+	 *
+	 * @param string[] $emails  Recipient addresses.
+	 * @param bool     $enabled Whether notifications are switched on.
+	 */
+	public static function save_notification_settings( $emails, $enabled ) {
+		update_option(
+			self::OPTION_NOTIFICATIONS,
+			array(
+				'emails'  => array_values( array_filter( array_map( 'sanitize_email', (array) $emails ) ) ),
+				'enabled' => (bool) $enabled,
+			),
+			false
+		);
+	}
+
+	/**
+	 * Dashboard destination for one feedback entry.
+	 *
+	 * @param string $entry_slug Entry slug ('' lands on the project).
+	 * @return string
+	 */
+	public static function entry_url( $entry_slug = '' ) {
+		$key = self::project_key();
+		if ( '' === $key ) {
+			return trailingslashit( PUSHFEEDBACK_API_BASE );
+		}
+		$args = array( 'project' => $key );
+		if ( '' !== $entry_slug ) {
+			$args['entry'] = $entry_slug;
+		}
+		// Same shape as upgrade_url(): the plugin knows the project and the
+		// entry but never the team, so the app resolves the team and lands on
+		// the right dashboard URL, logging the user in on the way.
+		return add_query_arg( $args, PUSHFEEDBACK_API_BASE . '/feedback' );
+	}
+
+	/**
+	 * Notification settings destination for the "Manage notifications" link.
+	 *
+	 * Mirrors upgrade_url(): the plugin knows its project slug but never the
+	 * team slug, so the app resolves the team from the slug and logs the user
+	 * in on the way.
+	 *
+	 * @return string
+	 */
+	public static function notifications_url() {
+		$key = self::project_key();
+		if ( '' === $key ) {
+			return 'https://app.pushfeedback.com/';
+		}
+		return 'https://app.pushfeedback.com/notifications?project=' . rawurlencode( $key );
+	}
+
+	/**
 	 * API key obtained via the connect exchange or pasted manually.
 	 * Treat like a password: never log it, never echo it into HTML.
 	 *
@@ -175,9 +262,30 @@ class PushFeedback_Settings {
 	 * Remove the stored API key (e.g. before a reconnect to another project).
 	 */
 	public static function clear_api_key() {
-		self::flush_feedback_cache();
+		self::clear_connection_cache();
 		delete_option( self::OPTION_API_KEY );
 		delete_option( self::OPTION_API_PROJECT );
+	}
+
+	/**
+	 * Forget everything cached about the project currently connected.
+	 *
+	 * Called whenever the connection changes hands. The notification mirror,
+	 * its sync throttle and the one-off error notices all describe one
+	 * specific project: carried into the next one, the settings screen shows
+	 * the previous project's recipients, and the next save writes them onto
+	 * the new project. The throttle matters as much as the mirror, because
+	 * while it is set the screen will not re-read the server to correct
+	 * itself.
+	 */
+	public static function clear_connection_cache() {
+		self::flush_feedback_cache();
+		delete_option( self::OPTION_NOTIFICATIONS );
+		delete_transient( self::SETTINGS_SYNC_TRANSIENT );
+		// Literals, matching uninstall.php: these belong to the admin class
+		// but outlive any single request, so they are cleared with the rest.
+		delete_transient( 'pushfeedback_siteurl_error' );
+		delete_transient( 'pushfeedback_notify_error' );
 	}
 
 	/**
@@ -242,8 +350,16 @@ class PushFeedback_Settings {
 	 * feedback pages.
 	 */
 	public static function disconnect() {
-		self::flush_feedback_cache();
+		self::clear_connection_cache();
 		foreach ( self::option_names() as $option ) {
+			// Keep the widget's appearance and text. Disconnecting is told to
+			// the user as "this only removes the widget from this site", and
+			// throwing away every color, label and URL rule they tuned would
+			// make reconnecting a rebuild. Uninstall still removes it, since
+			// it walks option_names() itself.
+			if ( self::OPTION_WIDGET === $option ) {
+				continue;
+			}
 			delete_option( $option );
 		}
 	}
@@ -284,6 +400,13 @@ class PushFeedback_Settings {
 			}
 			update_option( self::OPTION_WIDGET, $stored );
 		}
+
+		// Cached feedback pages hold the normalized shape produced by the
+		// build that fetched them, and they live for an hour. An upgrade that
+		// adds, removes or reinterprets a field would otherwise render the
+		// previous build's rows through the new renderer until they expire.
+		// Cheaper to refetch once than to keep every past shape readable.
+		self::flush_feedback_cache();
 
 		update_option( self::OPTION_SCHEMA, self::SCHEMA_VERSION );
 	}

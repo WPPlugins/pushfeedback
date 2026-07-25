@@ -1,0 +1,486 @@
+/* PushFeedback admin styles. */
+
+.pushfeedback-wrap {
+	max-width: 1240px;
+}
+
+/* Cards: consistent width, comfortable spacing. Scoped under the wrap class
+   to out-rank WP core's `.card { max-width: 520px }` regardless of stylesheet
+   order. */
+.pushfeedback-wrap .pushfeedback-card {
+	max-width: 860px;
+	width: 100%;
+	padding: 20px 24px;
+	margin-top: 16px;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	box-sizing: border-box;
+}
+
+.pushfeedback-wrap .pushfeedback-card--wide {
+	max-width: 1240px;
+}
+
+/* Numbered step headers. */
+.pushfeedback-step-header {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid #f0f0f1;
+	margin-bottom: 8px;
+}
+
+.pushfeedback-step-num {
+	flex: 0 0 auto;
+	width: 28px;
+	height: 28px;
+	line-height: 28px;
+	text-align: center;
+	border-radius: 50%;
+	background: #1d2327;
+	color: #fff;
+	font-weight: 600;
+	font-size: 14px;
+	margin-top: 2px;
+}
+
+.pushfeedback-step-header h2 {
+	margin: 0 0 2px;
+	padding: 0;
+	font-size: 16px;
+}
+
+.pushfeedback-step-header .description {
+	margin: 0;
+}
+
+/* Connection card. */
+.pushfeedback-project-line {
+	margin: 8px 0 4px;
+}
+
+.pushfeedback-project-name {
+	font-size: 18px;
+	font-weight: 600;
+	color: #1d2327;
+	vertical-align: middle;
+}
+
+.pushfeedback-connection-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.pushfeedback-chip {
+	display: inline-block;
+	font-size: 12px;
+	font-weight: 600;
+	color: #00450c;
+	background: #edfaef;
+	border: 1px solid #b8e6bf;
+	border-radius: 99px;
+	padding: 2px 12px;
+	vertical-align: middle;
+	margin-left: 8px;
+}
+
+.pushfeedback-plan-chip {
+	display: inline-block;
+	font-size: 12px;
+	font-weight: 600;
+	color: #3c434a;
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 99px;
+	padding: 2px 12px;
+	vertical-align: middle;
+	margin-left: 4px;
+}
+
+.pushfeedback-lock-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 11px;
+	font-weight: 600;
+	color: #6b5300;
+	background: #fdf4d7;
+	border: 1px solid #f0dc9c;
+	border-radius: 99px;
+	padding: 2px 9px;
+	margin-left: 8px;
+	text-decoration: none;
+}
+
+/* Dashboard promo card. */
+.pushfeedback-dash-grid {
+	display: grid;
+	grid-template-columns: repeat( auto-fit, minmax( 220px, 1fr ) );
+	gap: 12px;
+	margin-top: 14px;
+}
+
+.pushfeedback-dash-card {
+	display: block;
+	padding: 12px 14px;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	background: #f6f7f7;
+	text-decoration: none;
+	color: inherit;
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.pushfeedback-dash-card:hover,
+.pushfeedback-dash-card:focus {
+	border-color: #0070f4;
+	background: #fff;
+	color: inherit;
+}
+
+.pushfeedback-dash-card strong {
+	display: block;
+	color: #1d2327;
+	margin-bottom: 2px;
+}
+
+.pushfeedback-dash-card span {
+	color: #646970;
+	font-size: 12px;
+}
+
+.pushfeedback-dash-card strong .pushfeedback-lock-chip {
+	margin-left: 6px;
+}
+
+/* Customize step: fields beside the live preview. */
+.pushfeedback-customize-layout {
+	display: flex;
+	gap: 24px;
+	align-items: flex-start;
+}
+
+.pushfeedback-fields {
+	flex: 1 1 480px;
+	min-width: 0;
+}
+
+.pushfeedback-fields .form-table th {
+	width: 180px;
+	padding: 12px 10px 12px 0;
+}
+
+.pushfeedback-fields .form-table td {
+	padding: 8px 10px;
+}
+
+/* Live preview panel: top-right, stays visible while the fields column
+   scrolls (top offset clears the admin bar). Sticky is bounded by the
+   customize card, so it can never overlap the sections below it. */
+.pushfeedback-preview {
+	flex: 1 1 520px;
+	min-width: 320px;
+	max-width: 100%;
+	box-sizing: border-box;
+	position: sticky;
+	top: 46px;
+	align-self: flex-start;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	background: #fff;
+	overflow: hidden;
+}
+
+.pushfeedback-preview-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	padding: 10px 14px;
+	background: #f6f7f7;
+	border-bottom: 1px solid #dcdcde;
+}
+
+.pushfeedback-preview-controls {
+	display: inline-flex;
+	gap: 14px;
+	font-size: 12px;
+}
+
+.pushfeedback-preview-controls label {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.pushfeedback-preview-frame-holder {
+	position: relative;
+	overflow: hidden;
+	background: #fff;
+	min-height: 240px; /* Never collapses, even before the scale script runs. */
+}
+
+#pf-preview-frame {
+	width: 100%;
+	min-height: 240px;
+}
+
+#pf-preview-frame {
+	display: block;
+	border: 0;
+	transform-origin: top left;
+}
+
+.pushfeedback-preview-note {
+	margin: 0;
+	padding: 8px 14px;
+	border-top: 1px solid #f0f0f1;
+}
+
+/* Not-connected: connect card beside the preview. */
+.pushfeedback-columns {
+	display: flex;
+	gap: 24px;
+	align-items: flex-start;
+	flex-wrap: wrap;
+}
+
+.pushfeedback-wrap .pushfeedback-columns .pushfeedback-card {
+	flex: 1 1 380px;
+	max-width: 520px;
+	margin-top: 16px;
+}
+
+.pushfeedback-columns .pushfeedback-preview {
+	flex: 1 1 460px;
+	margin-top: 16px;
+	position: static;
+}
+
+/* Advanced groups. */
+.pushfeedback-advanced {
+	border: 1px solid #dcdcde;
+	background: #f6f7f7;
+	border-radius: 4px;
+	padding: 0 12px;
+	margin: 8px 0;
+}
+
+.pushfeedback-advanced > summary {
+	cursor: pointer;
+	padding: 10px 0;
+	font-weight: 600;
+}
+
+.pushfeedback-advanced > summary .description {
+	font-weight: 400;
+	margin-left: 6px;
+}
+
+.pushfeedback-inline-error {
+	margin-top: 8px;
+}
+
+/* Feedback list page. */
+.pushfeedback-feedback-table {
+	max-width: 1240px;
+}
+
+.pushfeedback-feedback-table tbody tr[data-href] {
+	cursor: pointer;
+}
+
+.pushfeedback-feedback-table tbody tr[data-href]:hover {
+	background: #f0f6fc;
+}
+
+.pushfeedback-feedback-table .pf-col-rating {
+	width: 110px;
+}
+
+.pushfeedback-feedback-table .pf-col-page {
+	width: 18%;
+}
+
+.pushfeedback-feedback-table .pf-col-shot {
+	width: 110px;
+}
+
+.pushfeedback-feedback-table .pf-col-status {
+	width: 90px;
+}
+
+.pushfeedback-feedback-table .pf-col-date {
+	width: 110px;
+}
+
+.pushfeedback-feedback-table td {
+	vertical-align: middle;
+}
+
+.pf-muted {
+	color: #646970;
+}
+
+.pf-email {
+	display: block;
+	font-size: 12px;
+}
+
+.pf-rating-stars .dashicons {
+	color: #ffb422;
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+	line-height: 1.2;
+}
+
+.pf-rating-stars .dashicons-star-empty {
+	color: #c3c4c7;
+}
+
+.pf-rating-thumb .dashicons {
+	font-size: 18px;
+	width: 18px;
+	height: 18px;
+	line-height: 1.2;
+}
+
+.pf-rating-thumb--up .dashicons {
+	color: #00450c;
+}
+
+.pf-rating-thumb--down .dashicons {
+	color: #d63638;
+}
+
+.pf-shot-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #2271b1;
+	background: #f0f6fc;
+	border: 1px solid #c5d9ed;
+	border-radius: 99px;
+	padding: 1px 10px 1px 7px;
+	text-decoration: none;
+}
+
+.pf-shot-chip .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+	line-height: 1.3;
+}
+
+.pf-shot-chip--plain {
+	color: #646970;
+	background: #f6f7f7;
+	border-color: #dcdcde;
+}
+
+/* Locked rows: free plan entries beyond the readable limit. The API redacts
+   message/email/screenshot/rating, so the row shows a lock glyph in the
+   rating slot and grayed placeholder bars where the message would be. */
+.pf-lock-icon .dashicons {
+	font-size: 18px;
+	width: 18px;
+	height: 18px;
+	line-height: 1.2;
+	color: #6b5300; /* Matches the amber lock chip on the settings page. */
+	opacity: 0.75;
+}
+
+.pf-locked-bars {
+	display: block;
+	max-width: 340px;
+	padding: 4px 0;
+	opacity: 0.65;
+	filter: blur(0.4px);
+}
+
+.pf-locked-bar {
+	display: block;
+	height: 8px;
+	border-radius: 99px;
+	background: #c3c4c7;
+}
+
+.pf-locked-bar + .pf-locked-bar {
+	margin-top: 6px;
+}
+
+.pf-locked-bar--short {
+	width: 62%;
+	background: #dcdcde;
+}
+
+.pushfeedback-locked-notice p a {
+	margin-left: 2px;
+}
+
+.pf-badge-archived {
+	display: inline-block;
+	font-size: 11px;
+	font-weight: 600;
+	color: #50575e;
+	background: #f0f0f1;
+	border: 1px solid #c3c4c7;
+	border-radius: 3px;
+	padding: 1px 8px;
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+}
+
+.pushfeedback-usage-line {
+	margin-top: 4px;
+}
+
+.pushfeedback-empty-state {
+	text-align: center;
+	padding: 40px 24px;
+}
+
+.pushfeedback-empty-state h2 {
+	margin-top: 0;
+}
+
+/* Site URL row in the Connect step. */
+.pushfeedback-siteurl-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 6px 0 4px;
+}
+
+.pushfeedback-siteurl-row #pf-siteurl-form {
+	align-items: center;
+	gap: 6px;
+}
+
+.pushfeedback-siteurl-row .pf-siteurl-error {
+	color: #d63638;
+}
+
+.pushfeedback-siteurl-row .pf-siteurl-help {
+	flex-basis: 100%;
+	margin: 0;
+}
+
+@media ( max-width: 1100px ) {
+	.pushfeedback-customize-layout {
+		flex-direction: column;
+	}
+
+	.pushfeedback-preview {
+		position: static;
+		width: 100%;
+	}
+}

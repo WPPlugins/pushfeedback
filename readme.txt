@@ -2,9 +2,9 @@
 Contributors: techdocsstudio
 Tags: feedback, feedback widget, feedback button, user feedback, bug report
 Requires at least: 6.0
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -151,6 +151,9 @@ No. The plugin is a connector for the PushFeedback service, and entries are stor
 5. Settings with a live preview: colors, position, and text update as you type.
 
 == Changelog ==
+
+= 1.0.2 =
+* Confirmed compatibility with WordPress 7.1.
 
 = 1.0.1 =
 * Notifications: a Notifications step in the settings, with an on/off switch and the address feedback is emailed to. Connecting a site now turns email on and sends to your account address.

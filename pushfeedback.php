@@ -3,7 +3,7 @@
  * Plugin Name: PushFeedback – Feedback Widget with Screenshots
  * Plugin URI:  https://pushfeedback.com
  * Description: Add a feedback widget to your site. Visitors send feedback and annotated screenshots. Two-minute setup, free plan included.
- * Version:     1.0.1
+ * Version:     1.0.2
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author:      TechDocs Studio

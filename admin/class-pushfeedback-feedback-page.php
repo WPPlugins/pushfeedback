@@ -243,14 +243,20 @@ class PushFeedback_Feedback_Page {
 		$results       = isset( $data['results'] ) && is_array( $data['results'] ) ? $data['results'] : array();
 		$count         = isset( $data['count'] ) ? $data['count'] : null;
 		$notifications = isset( $data['notifications'] ) && is_array( $data['notifications'] ) ? $data['notifications'] : null;
+		$access        = isset( $data['feedback_access'] ) && is_array( $data['feedback_access'] ) ? $data['feedback_access'] : null;
 
 		if ( empty( $results ) && 1 === $page ) {
-			self::render_empty_state();
+			if ( is_array( $access ) && $access['hidden_count'] > 0 ) {
+				self::render_tablenav( $data, $page, 'top' );
+				echo '<div class="card pushfeedback-card pushfeedback-empty-state"><h2>' . esc_html__( 'No feedback in the current window', 'pushfeedback' ) . '</h2><p>' . esc_html__( 'New feedback will appear here as visitors send it. Your older feedback is still saved.', 'pushfeedback' ) . '</p></div>';
+			} else {
+				self::render_empty_state();
+			}
+			self::render_history_footer( $access, $notifications );
 			return;
 		}
 
 		?>
-		<?php self::render_notifications_notice( $notifications ); ?>
 		<?php self::render_tablenav( $data, $page, 'top' ); ?>
 		<table class="wp-list-table widefat fixed striped pushfeedback-feedback-table">
 			<thead>
@@ -300,55 +306,51 @@ class PushFeedback_Feedback_Page {
 			</tbody>
 		</table>
 		<?php self::render_tablenav( $data, $page, 'bottom' ); ?>
-		<?php self::render_retention_line(); ?>
+		<?php self::render_history_footer( $access, $notifications ); ?>
 		<?php
 	}
 
 	/**
-	 * Free-plan footnote: screenshots are the one part of an entry that goes
-	 * away, so say it where the entries are rather than only in the readme.
-	 * Informational -- nothing here decides what the plugin will do.
+	 * Explain saved older feedback after the accessible list and pagination.
+	 * Skeletons are decoration only and never contain feedback content.
+	 *
+	 * @param array|null $access Server-reported feedback access.
+	 * @param array|null $notifications Server-reported notification state.
 	 */
-	private static function render_retention_line() {
-		if ( 'free' !== PushFeedback_Settings::plan() ) {
+	private static function render_history_footer( $access, $notifications ) {
+		$has_history = is_array( $access ) && null !== $access['history_days'];
+		$has_hidden  = $has_history && $access['hidden_count'] > 0;
+		$paused      = is_array( $notifications ) && ! empty( $notifications['paused'] );
+		if ( ! $has_hidden && ! $paused ) {
 			return;
 		}
 		?>
-		<p class="description pushfeedback-retention-line">
-			<?php
-			printf(
-				/* translators: 1: opening bold tag, 2: closing bold tag. */
-				esc_html__( 'On the free plan, %1$sscreenshots%2$s are kept for %1$s30 days%2$s.', 'pushfeedback' ),
-				'<strong>',
-				'</strong>'
-			);
-			?>
-			<a href="<?php echo esc_url( PushFeedback_Settings::upgrade_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade to keep them', 'pushfeedback' ); ?></a>
-		</p>
-		<?php
-	}
-
-	/**
-	 * Notice above the list when the notification allowance has run out.
-	 *
-	 * Nothing is hidden: every entry below is readable. What ran out is the
-	 * free plan's email allowance, so the notice explains that and nothing
-	 * else. State comes from the API; the plugin holds no plan logic.
-	 *
-	 * @param array|null $notifications Notification state, or null when the
-	 *                                  API did not report any.
-	 */
-	private static function render_notifications_notice( $notifications ) {
-		if ( ! is_array( $notifications ) || empty( $notifications['paused'] ) ) {
-			return;
-		}
-		?>
-		<div class="notice notice-info pushfeedback-locked-notice">
-			<p>
-				<?php esc_html_e( 'Notifications are paused. You have used your plan\'s allowance. Feedback keeps arriving and every entry stays readable.', 'pushfeedback' ); ?>
-				<a href="<?php echo esc_url( PushFeedback_Settings::upgrade_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'See plans', 'pushfeedback' ); ?></a>
-			</p>
-		</div>
+		<section class="pushfeedback-history-footer<?php echo $has_hidden ? '' : ' pushfeedback-history-footer--compact'; ?>" aria-label="<?php echo esc_attr__( 'Feedback access', 'pushfeedback' ); ?>">
+			<?php if ( $has_hidden ) : ?>
+				<h2><?php
+					/* translators: %s: number of older feedback entries. */
+					echo esc_html( sprintf( _n( '%s older feedback entry', '%s older feedback entries', $access['hidden_count'], 'pushfeedback' ), number_format_i18n( $access['hidden_count'] ) ) );
+				?></h2>
+				<div class="pushfeedback-history-skeletons" aria-hidden="true">
+					<div class="pushfeedback-history-skeleton-row"><span></span><span></span><span></span><span></span><span></span></div>
+					<div class="pushfeedback-history-skeleton-row"><span></span><span></span><span></span><span></span><span></span></div>
+				</div>
+			<?php endif; ?>
+			<div class="pushfeedback-history-actions">
+				<p class="pushfeedback-history-copy">
+					<?php if ( $has_hidden ) : ?>
+						<?php
+						/* translators: %d: number of days of accessible feedback history. */
+						printf( esc_html__( 'Free shows feedback from the last %d days.', 'pushfeedback' ), (int) $access['history_days'] );
+						?>
+					<?php endif; ?>
+					<?php if ( $paused ) : ?>
+						<span class="pushfeedback-history-email"><?php esc_html_e( 'Email notifications are paused.', 'pushfeedback' ); ?></span>
+					<?php endif; ?>
+				</p>
+				<a class="button" href="<?php echo esc_url( PushFeedback_Settings::upgrade_url() ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $has_hidden ? __( 'Upgrade to view all', 'pushfeedback' ) : __( 'Upgrade to resume', 'pushfeedback' ) ); ?></a>
+			</div>
+		</section>
 		<?php
 	}
 

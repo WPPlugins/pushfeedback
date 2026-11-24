@@ -941,7 +941,7 @@ class PushFeedback_Admin {
 		?>
 		<p class="description pushfeedback-plan-line">
 			<?php if ( 'free' === $plan ) : ?>
-				<?php esc_html_e( 'Every entry stays readable, and your first 25 notifications are emailed as feedback arrives.', 'pushfeedback' ); ?>
+				<?php esc_html_e( 'On Free, access feedback from the last 30 days. Your first 25 notifications are emailed as feedback arrives, followed by a monthly summary.', 'pushfeedback' ); ?>
 				<a href="<?php echo esc_url( PushFeedback_Settings::upgrade_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade', 'pushfeedback' ); ?></a>
 			<?php elseif ( 'professional' === $plan ) : ?>
 				<?php esc_html_e( 'Email alerts, integrations, archiving and export are included on this plan.', 'pushfeedback' ); ?>

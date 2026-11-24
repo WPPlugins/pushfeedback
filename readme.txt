@@ -4,7 +4,7 @@ Tags: feedback, feedback widget, feedback button, user feedback, bug report
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -30,11 +30,11 @@ Works with blogs, documentation sites, WooCommerce stores, membership sites, and
 
 **Free and paid plans**
 
-Every plan includes the same plugin. Plans differ in how PushFeedback stores, delivers, and manages your feedback.
+Every plan includes the same plugin. Plans differ in access to your feedback history, notifications, and management tools.
 
-* **Free** - never expires, no credit card. One website, unlimited feedback, and every entry stays readable. Your first 25 notifications are emailed as feedback arrives, to one address. After that PushFeedback sends a monthly summary. Screenshots are stored for 30 days.
-* **Paid plans** - an email for every entry with no monthly cap, to as many as three addresses, plus archiving and export, the analytics view, the REST API, and notifications to Slack, Jira, Microsoft Teams, webhooks, Zapier and Make.
-* **Unlimited** - everything in the paid plans across unlimited websites and with seats for your teammates, plus AI reports that summarize recurring themes.
+* **Free** - never expires, no credit card. One website, unlimited feedback collection, and access to feedback from the last 30 days. Your first 25 notifications are emailed as feedback arrives, to one address. After that PushFeedback sends a monthly summary.
+* **Paid plans** - access to all your feedback and an email for every entry, to as many as three addresses, plus archiving and export, the analytics view, and notifications to Slack, Jira, Microsoft Teams, webhooks, Zapier and Make.
+* **Unlimited** - everything in the paid plans across unlimited websites and with seats for your teammates, plus AI reports that summarize recurring themes and API and MCP access.
 
 See the [PushFeedback pricing page](https://pushfeedback.com/pricing) for current plans.
 
@@ -116,9 +116,9 @@ That forces dark for everyone, because PHP runs on the server and cannot see the
 
 = Is there a free plan? =
 
-Yes. The free plan never expires, needs no credit card, and lets you collect unlimited feedback on one website. Nothing is locked and nothing is deleted, so every entry stays readable in wp-admin and in your dashboard.
+Yes. The free plan never expires, needs no credit card, and lets you collect unlimited feedback on one website. You can access feedback from the last 30 days in wp-admin and your dashboard.
 
-What changes is how feedback is delivered: after your first 25 email notifications, PushFeedback sends a monthly summary instead. Archiving, export, the analytics view and the API are on paid plans, along with Slack, Jira, Microsoft Teams, webhooks, Zapier and Make. See the [PushFeedback pricing page](https://pushfeedback.com/pricing).
+What changes is how feedback is delivered: after your first 25 email notifications, PushFeedback sends a monthly summary instead. Paid plans include access to all your feedback, archiving, export, and analytics, along with Slack, Jira, Microsoft Teams, webhooks, Zapier and Make. See the [PushFeedback pricing page](https://pushfeedback.com/pricing).
 
 = Can I get an email when someone sends feedback? =
 
@@ -129,8 +129,6 @@ The free plan sends to one address. Paid plans send to three. Other integrations
 = Where is my feedback stored, and for how long? =
 
 Feedback entries are stored in your PushFeedback account, not in your WordPress database. You can read the latest entries on the Feedback page in wp-admin, and disconnecting or uninstalling the plugin never deletes them.
-
-Each entry's message, rating, page URL and date are kept permanently on every plan. On the free plan, screenshots are kept for 30 days; paid plans keep them for as long as the entry itself.
 
 = Is it GDPR-friendly? =
 
@@ -151,6 +149,12 @@ No. The plugin is a connector for the PushFeedback service, and entries are stor
 5. Settings with a live preview: colors, position, and text update as you type.
 
 == Changelog ==
+
+= 1.0.3 =
+* Show the feedback history window reported by PushFeedback, including when all entries are hidden.
+* Clarify that Free includes access to the last 30 days and paid plans restore access to all retained feedback.
+* Refresh cached feedback after upgrading the plugin so the new access state is fetched.
+* Refresh updated plugin assets using the release version.
 
 = 1.0.2 =
 * Confirmed compatibility with WordPress 7.1.

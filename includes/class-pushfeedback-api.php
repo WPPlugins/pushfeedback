@@ -228,14 +228,15 @@ class PushFeedback_API {
 		}
 
 		return array(
-			'count'         => isset( $data['count'] ) && is_numeric( $data['count'] ) ? (int) $data['count'] : null,
-			'next'          => ! empty( $data['next'] ),
-			'previous'      => ! empty( $data['previous'] ),
+			'count'           => isset( $data['count'] ) && is_numeric( $data['count'] ) ? (int) $data['count'] : null,
+			'next'            => ! empty( $data['next'] ),
+			'previous'        => ! empty( $data['previous'] ),
 			// Additive field: the team's per-entry email allowance. Absent on
 			// older API versions, which is why the caller must treat a null
 			// state as "unknown" and simply say nothing about notifications.
-			'notifications' => self::normalize_notifications( $data ),
-			'results'       => $results,
+			'notifications'   => self::normalize_notifications( $data ),
+			'feedback_access' => self::normalize_feedback_access( $data ),
+			'results'         => $results,
 		);
 	}
 
@@ -259,6 +260,32 @@ class PushFeedback_API {
 			// null means unlimited, which is not the same as zero.
 			'limit'  => isset( $state['limit'] ) && is_numeric( $state['limit'] ) ? max( 0, (int) $state['limit'] ) : null,
 			'paused' => ! empty( $state['paused'] ),
+		);
+	}
+
+	/**
+	 * Read the history window and hidden count supplied by PushFeedback.
+	 *
+	 * The service owns access decisions. Older APIs omit this state, so the
+	 * plugin must not infer a restriction from the locally stored plan.
+	 *
+	 * @param array $data Decoded list response.
+	 * @return array|null Server-reported access state, or null when absent.
+	 */
+	private static function normalize_feedback_access( $data ) {
+		if ( ! isset( $data['feedback_access'] ) || ! is_array( $data['feedback_access'] ) ) {
+			return null;
+		}
+		$state = $data['feedback_access'];
+		if ( ! array_key_exists( 'history_days', $state ) || ! isset( $state['hidden_count'] ) || ! is_numeric( $state['hidden_count'] ) ) {
+			return null;
+		}
+		if ( null !== $state['history_days'] && ( ! is_numeric( $state['history_days'] ) || (int) $state['history_days'] < 1 ) ) {
+			return null;
+		}
+		return array(
+			'history_days' => null === $state['history_days'] ? null : (int) $state['history_days'],
+			'hidden_count' => max( 0, (int) $state['hidden_count'] ),
 		);
 	}
 
@@ -394,9 +421,7 @@ class PushFeedback_API {
 	 * fields and of the rating arriving as either "rating" (current API) or
 	 * "rating_normalized".
 	 *
-	 * Locked entries (free plan, beyond the readable limit) arrive with
-	 * "locked": true and message/email/screenshot/rating fields nulled; the
-	 * null-tolerant defaults below already map those to safe empty values.
+	 * The server only returns entries the current plan allows reading.
 	 *
 	 * @param array $item Raw entry.
 	 * @return array

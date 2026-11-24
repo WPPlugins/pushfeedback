@@ -413,12 +413,71 @@
 	border-color: #dcdcde;
 }
 
-/* Locked rows: free plan entries beyond the readable limit. The API redacts
-   message/email/screenshot/rating, so the row shows a lock glyph in the
-   rating slot and grayed placeholder bars where the message would be. */
+/* The service reports hidden history. Decorative rows contain no feedback. */
+.pushfeedback-history-footer {
+	margin: 16px 0;
+	padding: 16px;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	background: #fff;
+	font-size: 14px;
+}
 
-.pushfeedback-locked-notice p a {
-	margin-left: 2px;
+.pushfeedback-history-footer h2 {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+}
+
+.pushfeedback-history-skeletons {
+	margin: 12px 0 16px;
+	pointer-events: none;
+	user-select: none;
+}
+
+.pushfeedback-history-skeleton-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 4fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 2fr);
+	align-items: center;
+	gap: 16px;
+	min-height: 40px;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.pushfeedback-history-skeleton-row span {
+	height: 10px;
+	border-radius: 3px;
+	background: #dcdcde;
+	filter: blur(3px);
+}
+
+.pushfeedback-history-skeleton-row:nth-child(2) span:nth-child(2) {
+	width: 82%;
+}
+
+.pushfeedback-history-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.pushfeedback-history-copy {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	color: #50575e;
+	font-size: 14px;
+	line-height: 1.6;
+}
+
+.pushfeedback-history-email {
+	color: #646970;
+}
+
+.pushfeedback-history-actions > .button {
+	margin-left: auto;
+	font-size: 14px;
 }
 
 .pf-badge-archived {

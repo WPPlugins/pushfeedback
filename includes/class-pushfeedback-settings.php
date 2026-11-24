@@ -60,7 +60,7 @@ class PushFeedback_Settings {
 	 * Current settings schema version. Bump when stored defaults change and
 	 * add the upgrade path to maybe_migrate().
 	 */
-	const SCHEMA_VERSION = 3;
+	const SCHEMA_VERSION = 4;
 
 	/**
 	 * All plugin option names (used by disconnect and uninstall).

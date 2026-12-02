@@ -44,6 +44,7 @@ class PushFeedback_Shortcode {
 			'hide-email',
 			'is-email-required',
 			'hide-screenshot-button',
+			'screenshot-positioning',
 			'hide-privacy-policy',
 			'click-outside-close',
 			'history-close',

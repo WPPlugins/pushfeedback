@@ -98,6 +98,9 @@
 		if ( false !== checked( 'pf-use-theme-font' ) ) {
 			attrs['custom-font'] = 'true';
 		}
+		if ( true === checked( 'pf-screenshot-positioning' ) ) {
+			attrs['screenshot-positioning'] = 'true';
+		}
 		if ( true === checked( 'pf-hide-mobile' ) ) {
 			attrs['hide-mobile'] = 'true';
 		}

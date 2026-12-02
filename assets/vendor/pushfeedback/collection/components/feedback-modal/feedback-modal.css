@@ -357,6 +357,60 @@
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
+.screenshot-positioner {
+  align-items: center;
+  background: var(--feedback-modal-content-bg-color);
+  border: 1px solid var(--feedback-modal-button-border-color);
+  border-radius: var(--feedback-modal-content-border-radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-sizing: border-box;
+  color: var(--feedback-modal-header-text-color);
+  display: flex;
+  gap: 20px;
+  inset: auto;
+  justify-content: space-between;
+  left: 50%;
+  margin: 0;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  position: fixed;
+  top: 20px;
+  transform: translateX(-50%);
+  width: max-content;
+  z-index: var(--feedback-modal-content-z-index);
+}
+
+/* Keep the popover hidden until showPopover() moves it into the top layer. */
+.screenshot-positioner[popover]:not(:popover-open) {
+  display: none;
+}
+
+.screenshot-positioner-message {
+  align-items: center;
+  display: flex;
+  font-size: var(--feedback-modal-button-font-size);
+  font-weight: 500;
+  gap: 8px;
+  line-height: 1.4;
+  padding-left: 4px;
+}
+
+.screenshot-positioner-message svg {
+  color: var(--feedback-primary-color);
+  flex: 0 0 auto;
+}
+
+.screenshot-positioner-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.screenshot-positioner .feedback-modal-button {
+  margin: 0;
+  min-height: 38px;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
 
 .feedback-modal-input-heading{
   display: block;
@@ -809,6 +863,13 @@
   transform: none !important;
 }
 
+/* Keep the embedded form's dimensions in the document while positioning and
+   capturing, so hiding it cannot shift the customer's chosen viewport. */
+.feedback-modal-content--embedded.feedback-modal-content--capture-placeholder {
+  pointer-events: none;
+  visibility: hidden;
+}
+
 @media screen and (max-width: 768px) {
   .feedback-modal-content--embedded {
     width: 100%;
@@ -821,6 +882,16 @@
   .feedback-modal-content--embedded .feedback-modal-button--screenshot {
     display: flex !important;
   }
+
+  .screenshot-positioner {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+    top: 12px;
+    width: calc(100vw - 24px);
+  }
+
+  .screenshot-positioner-actions .feedback-modal-button {
+    flex: 1;
+  }
 }
-
-

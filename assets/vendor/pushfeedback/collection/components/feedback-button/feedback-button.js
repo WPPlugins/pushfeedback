@@ -1,6 +1,9 @@
 import { Host, h } from '@stencil/core';
 export class FeedbackButton {
   constructor() {
+    // Not @State: nothing in render() reads it, so a plain property avoids a
+    // re-render every time the config fetch resolves.
+    this.feedbackEventsEnabled = false;
     this.buttonPosition = 'default';
     this.buttonStyle = 'default';
     this.hideIcon = false;
@@ -19,6 +22,7 @@ export class FeedbackButton {
     this.hidePrivacyPolicy = true;
     this.hideRating = false;
     this.hideScreenshotButton = false;
+    this.screenshotPositioning = false;
     this.modalPosition = 'center';
     this.project = '';
     this.rating = undefined;
@@ -42,6 +46,9 @@ export class FeedbackButton {
     this.screenshotAttachedText = 'Screenshot attached';
     this.screenshotButtonText = 'Add a screenshot';
     this.screenshotTakingText = 'Taking screenshot...';
+    this.screenshotPositioningText = 'Scroll to the area you want to capture.';
+    this.screenshotPositioningCaptureText = 'Capture this view';
+    this.screenshotPositioningCancelText = 'Cancel';
     this.screenshotEditTextButtonText = 'Edit text';
     this.screenshotEditorTitle = 'Edit screenshot';
     this.screenshotEditorCancelText = 'Cancel';
@@ -57,6 +64,45 @@ export class FeedbackButton {
     this.screenshotErrorBrowserNotSupported = 'Your browser does not support screen capture. Please use a browser like Chrome, Firefox, or Safari on desktop.';
     this.screenshotErrorUnexpected = 'An unexpected error occurred. Please try again.';
   }
+  /**
+   * Emit feedbackSent, when the project's plan includes JavaScript events.
+   *
+   * Events are a delivery channel like Slack or a webhook, so they follow the
+   * same rule: the service decides, the widget displays the answer. Submitting
+   * feedback itself is never gated - only whether the page is told about it.
+   */
+  emitFeedbackSent(feedback) {
+    if (!this.feedbackEventsEnabled) {
+      return;
+    }
+    this.feedbackSent.emit({ feedback });
+  }
+  emitFeedbackError(error) {
+    if (!this.feedbackEventsEnabled) {
+      return;
+    }
+    this.feedbackError.emit({ error });
+  }
+  /** Read the project's capability list from the public config endpoint. */
+  async fetchFeedbackEventsEnabled() {
+    try {
+      const response = await fetch('https://app.pushfeedback.com/api/v1/projects/' + this.project + '/');
+      // fetch only rejects on network errors, so an error status has to be
+      // checked explicitly: an error body must never be read as a capability.
+      if (!response.ok) {
+        this.feedbackEventsEnabled = false;
+        return;
+      }
+      const data = await response.json();
+      // Missing or unparsable config leaves events off rather than on, so a
+      // failed request cannot grant a feature.
+      this.feedbackEventsEnabled =
+        Array.isArray(data.features) && data.features.includes('feedback_events');
+    }
+    catch (error) {
+      this.feedbackEventsEnabled = false;
+    }
+  }
   componentWillLoad() {
     if (!this.sessionId) {
       let storedSessionId = localStorage.getItem('pushfeedback_sessionid');
@@ -69,6 +115,9 @@ export class FeedbackButton {
     else {
       localStorage.setItem('pushfeedback_sessionid', this.sessionId);
     }
+    // Not awaited: the button must render immediately, and the answer is only
+    // needed once a submission completes.
+    this.fetchFeedbackEventsEnabled();
   }
   componentDidLoad() {
     if (this.buttonPosition === 'center-right' || this.buttonPosition === 'center-left') {
@@ -102,6 +151,7 @@ export class FeedbackButton {
       'hidePrivacyPolicy',
       'hideRating',
       'hideScreenshotButton',
+      'screenshotPositioning',
       'isEmailRequired',
       'modalPosition',
       'project',
@@ -138,12 +188,25 @@ export class FeedbackButton {
       'screenshotAttachedText',
       'screenshotButtonText',
       'screenshotTakingText',
+      'screenshotPositioningText',
+      'screenshotPositioningCaptureText',
+      'screenshotPositioningCancelText',
       'sendButtonText',
       'successMessage',
       'recaptchaText',
     ];
+    const isFixedPosition = [
+      'bottom-right',
+      'bottom-left',
+      'top-right',
+      'top-left',
+      'center-right',
+      'center-left',
+    ].includes(this.buttonPosition);
     props.forEach((prop) => {
-      this.feedbackModal[prop] = this[prop];
+      // Fixed buttons keep their existing direct screenshot flow.
+      this.feedbackModal[prop] =
+        prop === 'screenshotPositioning' && isFixedPosition ? false : this[prop];
     });
     document.body.appendChild(this.feedbackModal);
   }
@@ -183,7 +246,7 @@ export class FeedbackButton {
             status: 500,
             message: 'Failed to verify reCAPTCHA. Please try again.',
           };
-          this.feedbackError.emit({ error: response });
+          this.emitFeedbackError(response);
           return;
         }
       }
@@ -201,14 +264,7 @@ export class FeedbackButton {
       });
       if (res.status === 201) {
         const feedback_with_id = Object.assign(Object.assign({}, body), { id: await res.json() });
-        this.feedbackSent.emit({ feedback: feedback_with_id });
-      }
-      else if (res.status === 202) {
-        const limitExceededBody = {
-          message: "You received a new feedback entry. You've reached the 25 message limit for your current plan. Upgrade to continue receiving feedback.",
-          id: await res.json(),
-        };
-        this.feedbackSent.emit({ feedback: limitExceededBody });
+        this.emitFeedbackSent(feedback_with_id);
       }
       else {
         const errorText = await res.text();
@@ -216,7 +272,7 @@ export class FeedbackButton {
           status: res.status,
           message: errorText,
         };
-        this.feedbackError.emit({ error: response });
+        this.emitFeedbackError(response);
       }
     }
     catch (error) {
@@ -224,7 +280,7 @@ export class FeedbackButton {
         status: 500,
         message: error,
       };
-      this.feedbackError.emit({ error: response });
+      this.emitFeedbackError(response);
     }
   }
   render() {
@@ -565,6 +621,24 @@ export class FeedbackButton {
           "text": ""
         },
         "attribute": "hide-screenshot-button",
+        "reflect": false,
+        "defaultValue": "false"
+      },
+      "screenshotPositioning": {
+        "type": "boolean",
+        "mutable": false,
+        "complexType": {
+          "original": "boolean",
+          "resolved": "boolean",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": "Show the page-positioning step for an inline (default-position) button."
+        },
+        "attribute": "screenshot-positioning",
         "reflect": false,
         "defaultValue": "false"
       },
@@ -980,6 +1054,60 @@ export class FeedbackButton {
         "attribute": "screenshot-taking-text",
         "reflect": false,
         "defaultValue": "'Taking screenshot...'"
+      },
+      "screenshotPositioningText": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": "Instruction shown while positioning the page for capture."
+        },
+        "attribute": "screenshot-positioning-text",
+        "reflect": false,
+        "defaultValue": "'Scroll to the area you want to capture.'"
+      },
+      "screenshotPositioningCaptureText": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "screenshot-positioning-capture-text",
+        "reflect": false,
+        "defaultValue": "'Capture this view'"
+      },
+      "screenshotPositioningCancelText": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "screenshot-positioning-cancel-text",
+        "reflect": false,
+        "defaultValue": "'Cancel'"
       },
       "screenshotEditTextButtonText": {
         "type": "string",

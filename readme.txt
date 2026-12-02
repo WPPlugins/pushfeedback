@@ -2,9 +2,9 @@
 Contributors: techdocsstudio
 Tags: feedback, feedback widget, feedback button, user feedback, bug report
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -140,6 +140,10 @@ By default no third-party fonts or scripts load in the visitor's browser. See th
 
 No. The plugin is a connector for the PushFeedback service, and entries are stored in your PushFeedback account. The free plan takes about two minutes to set up.
 
+= Can visitors scroll before capturing a screenshot? =
+
+Embedded forms let visitors position the page before capture. For inline shortcode buttons, enable **Let visitors scroll before screenshots from inline buttons** under Behavior, or use `[pushfeedback screenshot_positioning="true"]`. Customize the instructions and capture/cancel labels under Text. Floating buttons keep their existing capture flow.
+
 == Screenshots ==
 
 1. The feedback button on a page: visitors rate the page, comment, and attach a screenshot without leaving it.
@@ -149,6 +153,11 @@ No. The plugin is a connector for the PushFeedback service, and entries are stor
 5. Settings with a live preview: colors, position, and text update as you type.
 
 == Changelog ==
+
+= 1.0.4 =
+* Update the bundled pushfeedback widget to 0.1.87.
+* Add an optional page-positioning step before screenshots from inline buttons, with customizable instructions and button labels.
+* Verify compatibility with WordPress 7.2 RC4.
 
 = 1.0.3 =
 * Show the feedback history window reported by PushFeedback, including when all entries are hidden.

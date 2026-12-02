@@ -1198,6 +1198,7 @@ class PushFeedback_Admin {
 									'privacy_checkbox'    => __( 'Show privacy checkbox', 'pushfeedback' ),
 									'click_outside_close' => __( 'Click outside closes the modal', 'pushfeedback' ),
 									'history_close'       => __( 'Back button closes the modal', 'pushfeedback' ),
+									'screenshot_positioning' => __( 'Let visitors scroll before screenshots from inline buttons', 'pushfeedback' ),
 								);
 								foreach ( $layout_checkboxes as $field => $label ) :
 									$field_id = 'pf-' . str_replace( '_', '-', $field );
@@ -1489,6 +1490,9 @@ class PushFeedback_Admin {
 			'error_message_4_0_4'                    => __( 'Error message (project not found)', 'pushfeedback' ),
 			'screenshot_attached_text'               => __( 'Screenshot attached', 'pushfeedback' ),
 			'screenshot_taking_text'                 => __( 'Taking screenshot', 'pushfeedback' ),
+			'screenshot_positioning_text'            => __( 'Screenshot positioning instructions', 'pushfeedback' ),
+			'screenshot_positioning_capture_text'    => __( 'Screenshot positioning capture button', 'pushfeedback' ),
+			'screenshot_positioning_cancel_text'     => __( 'Screenshot positioning cancel button', 'pushfeedback' ),
 			'screenshot_editor_title'                => __( 'Screenshot editor title', 'pushfeedback' ),
 			'screenshot_editor_cancel_text'          => __( 'Screenshot editor cancel', 'pushfeedback' ),
 			'screenshot_editor_save_text'            => __( 'Screenshot editor save', 'pushfeedback' ),

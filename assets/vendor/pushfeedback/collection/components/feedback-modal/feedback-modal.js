@@ -2,11 +2,23 @@ import { h } from '@stencil/core';
 import { sanitizeHtml } from '../../utils/sanitize-html';
 export class FeedbackModal {
   constructor() {
+    // Not @State: nothing in render() reads it, so a plain property avoids a
+    // re-render every time the config fetch resolves.
+    this.feedbackEventsEnabled = false;
+    this.shouldFocusPositionCapture = false;
     // Track the history entry pushed while the modal is open
     this.historyEntryPushed = false;
+    this.historyEntryId = `pushfeedback-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     // Element that had focus before the modal opened, so it can be restored on close
     this.previouslyFocused = null;
     this.handleKeyDown = (event) => {
+      if (this.positioningScreenshot && !this.showModal) {
+        if (event.key === 'Escape' && this.escapeClose) {
+          event.preventDefault();
+          this.cancelScreenshotPositioning();
+        }
+        return;
+      }
       // The canvas editor renders its own overlay and handles its own keys
       if (!this.showModal || this.embedded || this.showCanvasEditor) {
         return;
@@ -23,10 +35,19 @@ export class FeedbackModal {
       }
     };
     this.handlePopState = () => {
-      // Back button pressed while the modal is open: close it and consume our entry
+      var _a;
+      // Back button pressed while the form or positioning controls are open:
+      // close them and consume our entry.
       if (this.historyEntryPushed) {
+        // popstate exposes the destination entry. Keep this widget open if its
+        // entry is still in the stack (for example, Back closed a newer widget).
+        const activeEntries = (_a = history.state) === null || _a === void 0 ? void 0 : _a.pushfeedbackModalEntries;
+        if (Array.isArray(activeEntries) && activeEntries.includes(this.historyEntryId)) {
+          return;
+        }
         this.historyEntryPushed = false;
-        if (this.showModal) {
+        if (this.showModal || this.positioningScreenshot) {
+          this.positioningScreenshot = false;
           this.close();
         }
       }
@@ -78,16 +99,7 @@ export class FeedbackModal {
         });
         if (res.status === 201) {
           const feedback_with_id = Object.assign(Object.assign({}, body), { id: await res.json() });
-          this.feedbackSent.emit({ feedback: feedback_with_id });
-          this.formSuccess = true;
-          this.formError = false;
-        }
-        else if (res.status === 202) {
-          const limitExceededBody = {
-            message: "You received a new feedback entry. You've reached the 25 message limit for your current plan. Upgrade to continue receiving feedback.",
-            id: await res.json(),
-          };
-          this.feedbackSent.emit({ feedback: limitExceededBody });
+          this.emitFeedbackSent(feedback_with_id);
           this.formSuccess = true;
           this.formError = false;
         }
@@ -97,7 +109,7 @@ export class FeedbackModal {
             status: res.status,
             message: errorText,
           };
-          this.feedbackError.emit({ error: response });
+          this.emitFeedbackError(response);
           this.formSuccess = false;
           this.formError = true;
           this.formErrorStatus = res.status;
@@ -108,7 +120,7 @@ export class FeedbackModal {
           status: 500,
           message: error,
         };
-        this.feedbackError.emit({ error: response });
+        this.emitFeedbackError(response);
         this.formSuccess = false;
         this.formError = true;
         this.formErrorStatus = 500;
@@ -134,6 +146,7 @@ export class FeedbackModal {
         this.showModal = false;
         this.showScreenshotMode = false;
         this.showScreenshotTopBar = false;
+        this.positioningScreenshot = false;
         this.hasSelectedElement = false;
         // Remove highlight from ALL selected elements
         document.querySelectorAll('.feedback-modal-element-selected').forEach((el) => {
@@ -161,6 +174,7 @@ export class FeedbackModal {
     // Handle screenshot events from canvas editor
     this.handleScreenshotReady = (event) => {
       this.encodedScreenshot = event.detail.screenshot;
+      this.positioningScreenshot = false;
       this.showModal = true;
       this.takingScreenshot = false;
       this.showCanvasEditor = false;
@@ -168,6 +182,7 @@ export class FeedbackModal {
       this.focusModal();
     };
     this.handleScreenshotCancelled = () => {
+      this.positioningScreenshot = false;
       this.showModal = true;
       this.takingScreenshot = false;
       this.showCanvasEditor = false;
@@ -182,6 +197,7 @@ export class FeedbackModal {
       this.screenshotError = event.detail.error;
       this.showScreenshotError = true;
       // Close canvas editor and return to feedback modal
+      this.positioningScreenshot = false;
       this.showModal = true;
       this.takingScreenshot = false;
       this.showCanvasEditor = false;
@@ -194,10 +210,25 @@ export class FeedbackModal {
     };
     // Trigger screenshot capture
     this.openScreenShot = () => {
+      if (this.embedded || this.screenshotPositioning) {
+        this.showModal = false;
+        this.positioningScreenshot = true;
+        this.shouldFocusPositionCapture = true;
+        return;
+      }
+      this.startScreenshotCapture();
+    };
+    this.startScreenshotCapture = () => {
+      this.positioningScreenshot = false;
       this.showModal = false;
       this.takingScreenshot = true;
       this.autoStartCapture = true; // Auto-start new screenshot
       this.showCanvasEditor = true;
+    };
+    this.cancelScreenshotPositioning = () => {
+      this.positioningScreenshot = false;
+      this.showModal = true;
+      requestAnimationFrame(() => { var _a; return (_a = this.screenshotButtonRef) === null || _a === void 0 ? void 0 : _a.focus(); });
     };
     // Open canvas editor for existing screenshot
     this.openCanvasEditor = (event) => {
@@ -228,6 +259,7 @@ export class FeedbackModal {
     this.screenshotError = '';
     this.showCanvasEditor = false;
     this.autoStartCapture = false;
+    this.positioningScreenshot = false;
     this.apiKey = '';
     this.customFont = false;
     this.emailAddress = '';
@@ -238,6 +270,7 @@ export class FeedbackModal {
     this.hidePrivacyPolicy = true;
     this.hideRating = false;
     this.hideScreenshotButton = false;
+    this.screenshotPositioning = false;
     this.project = '';
     this.showScreenshotMode = false;
     this.showScreenshotTopBar = false;
@@ -273,6 +306,9 @@ export class FeedbackModal {
     this.screenshotAttachedText = 'Screenshot attached';
     this.screenshotButtonText = 'Add a screenshot';
     this.screenshotTakingText = 'Taking screenshot...';
+    this.screenshotPositioningText = 'Scroll to the area you want to capture.';
+    this.screenshotPositioningCaptureText = 'Capture this view';
+    this.screenshotPositioningCancelText = 'Cancel';
     this.screenshotEditTextButtonText = 'Edit text';
     this.screenshotEditorTitle = 'Edit screenshot';
     this.screenshotEditorCancelText = 'Cancel';
@@ -287,6 +323,12 @@ export class FeedbackModal {
     this.screenshotErrorCancelled = 'Screenshot capture was cancelled.';
     this.screenshotErrorBrowserNotSupported = 'Your browser does not support screen capture. Please use a browser like Chrome, Firefox, or Safari on desktop.';
     this.screenshotErrorUnexpected = 'An unexpected error occurred. Please try again.';
+  }
+  handleShowModalChange(showModal) {
+    if (showModal) {
+      this.positioningScreenshot = false;
+      this.shouldFocusPositionCapture = false;
+    }
   }
   connectedCallback() {
     window.addEventListener('popstate', this.handlePopState);
@@ -385,15 +427,45 @@ export class FeedbackModal {
       this.showModal = true;
     }
   }
+  /**
+   * Emit feedbackSent, when the project's plan includes JavaScript events.
+   *
+   * Events are a delivery channel like Slack or a webhook, so they follow the
+   * same rule: the service decides, the widget displays the answer. Submitting
+   * feedback itself is never gated - only whether the page is told about it.
+   */
+  emitFeedbackSent(feedback) {
+    if (!this.feedbackEventsEnabled) {
+      return;
+    }
+    this.feedbackSent.emit({ feedback });
+  }
+  emitFeedbackError(error) {
+    if (!this.feedbackEventsEnabled) {
+      return;
+    }
+    this.feedbackError.emit({ error });
+  }
   async fetchProjectData() {
     try {
       // Public config endpoint: never send the API key here, it is only
       // needed (and only allowed to travel) on the feedback POST
       const response = await fetch('https://app.pushfeedback.com/api/v1/projects/' + this.project + '/');
+      // fetch only rejects on network errors, so an error status has to be
+      // checked explicitly: an error body must never be read as a capability.
+      if (!response.ok) {
+        this.feedbackEventsEnabled = false;
+        return;
+      }
       const data = await response.json();
       this.whitelabel = data.whitelabel;
       this.recaptchaEnabled = data.recaptcha_enabled || false;
       this.recaptchaSiteKey = data.recaptcha_site_key || null;
+      // The service decides which capabilities the project has; the widget
+      // only renders the answer. Missing or unparsable config leaves events
+      // off rather than on, so a failed request cannot grant a feature.
+      this.feedbackEventsEnabled =
+        Array.isArray(data.features) && data.features.includes('feedback_events');
       // Load reCAPTCHA script if enabled
       if (this.recaptchaEnabled && this.recaptchaSiteKey) {
         this.loadRecaptchaScript();
@@ -478,7 +550,14 @@ export class FeedbackModal {
     this.selectedRating = newRating;
   }
   render() {
-    return (h("div", { class: `feedback-modal-wrapper ${this.customFont ? 'feedback-modal-wrapper--custom-font' : ''} ${this.embedded ? 'feedback-modal-wrapper--embedded' : ''}`, part: "wrapper" }, this.showCanvasEditor && (h("canvas-editor", { ref: (el) => (this.canvasEditorRef = el), exportparts: "overlay: canvas-editor-overlay, modal: canvas-editor-modal, header: canvas-editor-header, title: canvas-editor-title, toolbar: canvas-editor-toolbar, tool-button: canvas-editor-tool-button, cancel-button: canvas-editor-cancel-button, save-button: canvas-editor-save-button, content: canvas-editor-content, canvas: canvas-editor-canvas", "canvas-editor-title": this.screenshotEditorTitle, "canvas-editor-cancel-text": this.screenshotEditorCancelText, "canvas-editor-save-text": this.screenshotEditorSaveText, "screenshot-taking-text": this.screenshotTakingText, "screenshot-attached-text": this.screenshotAttachedText, "screenshot-button-text": this.screenshotButtonText, "escape-close": this.escapeClose ? 'true' : 'false', "click-outside-close": this.clickOutsideClose ? 'true' : 'false', "auto-start-screenshot": this.autoStartCapture, "existing-screenshot": this.encodedScreenshot || '', "edit-text-button-text": this.screenshotEditTextButtonText, "size-label-text": this.screenshotSizeLabelText, "border-label-text": this.screenshotBorderLabelText, "edit-text-prompt-text": this.screenshotEditTextPromptText, "screenshot-error-general": this.screenshotErrorGeneral, "screenshot-error-permission": this.screenshotErrorPermission, "screenshot-error-not-supported": this.screenshotErrorNotSupported, "screenshot-error-not-found": this.screenshotErrorNotFound, "screenshot-error-cancelled": this.screenshotErrorCancelled, "screenshot-error-browser-not-supported": this.screenshotErrorBrowserNotSupported, "screenshot-error-unexpected": this.screenshotErrorUnexpected, onScreenshotReady: this.handleScreenshotReady, onScreenshotCancelled: this.handleScreenshotCancelled, onScreenshotFailed: this.handleScreenshotError })), this.showScreenshotError && (h("div", { class: "screenshot-error-notification" }, h("div", { class: "screenshot-error-content" }, h("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }, h("circle", { cx: "12", cy: "12", r: "10" }), h("line", { x1: "15", y1: "9", x2: "9", y2: "15" }), h("line", { x1: "9", y1: "9", x2: "15", y2: "15" })), h("span", null, this.screenshotError), h("button", { class: "error-close-btn", onClick: () => (this.showScreenshotError = false), title: "Close" }, h("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }, h("line", { x1: "18", y1: "6", x2: "6", y2: "18" }), h("line", { x1: "6", y1: "6", x2: "18", y2: "18" })))))), this.showModal && !this.embedded && (h("div", { class: `feedback-overlay ${this.isAnimating ? 'feedback-overlay--visible' : ''}`, part: "overlay", "aria-hidden": "true", onClick: this.clickOutsideClose ? this.handleOverlayClick : undefined })), this.showModal && (h("div", { class: `feedback-modal-content feedback-modal-content--${this.modalPosition} ${this.isAnimating ? 'feedback-modal-content--open' : ''} ${this.embedded ? 'feedback-modal-content--embedded' : ''}`, part: "modal", role: this.embedded ? 'region' : 'dialog', "aria-modal": this.embedded ? undefined : 'true', "aria-labelledby": "feedback-modal-title", tabindex: "-1", ref: (el) => (this.modalContent = el) }, h("div", { class: `feedback-modal-header ${(this.formSuccess && !this.successMessage) || (this.formError && !this.errorMessage)
+    const showScreenshotPositioner = this.positioningScreenshot && !this.showModal;
+    const preserveEmbeddedLayout = this.embedded &&
+      !this.showModal &&
+      (this.positioningScreenshot || this.takingScreenshot || this.showCanvasEditor);
+    return (h("div", { class: `feedback-modal-wrapper ${this.customFont ? 'feedback-modal-wrapper--custom-font' : ''} ${this.embedded ? 'feedback-modal-wrapper--embedded' : ''}`, part: "wrapper" }, showScreenshotPositioner && (h("div", { class: "screenshot-positioner", part: "screenshot-positioner", ref: (el) => {
+        this.positionerRef = el;
+        el === null || el === void 0 ? void 0 : el.setAttribute('popover', 'manual');
+      }, role: "dialog", "aria-modal": "false", "aria-labelledby": "screenshot-positioner-message" }, h("div", { id: "screenshot-positioner-message", class: "screenshot-positioner-message", part: "screenshot-positioner-message" }, h("svg", { "aria-hidden": "true", width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }, h("path", { d: "M8 3H5a2 2 0 0 0-2 2v3" }), h("path", { d: "M16 3h3a2 2 0 0 1 2 2v3" }), h("path", { d: "M8 21H5a2 2 0 0 1-2-2v-3" }), h("path", { d: "M16 21h3a2 2 0 0 0 2-2v-3" })), h("span", null, this.screenshotPositioningText)), h("div", { class: "screenshot-positioner-actions" }, h("button", { type: "button", class: "feedback-modal-button screenshot-positioner-cancel", part: "screenshot-positioner-cancel-button", onClick: this.cancelScreenshotPositioning }, this.screenshotPositioningCancelText), h("button", { type: "button", class: "feedback-modal-button feedback-modal-button--submit screenshot-positioner-capture", part: "screenshot-positioner-capture-button", onClick: this.startScreenshotCapture, ref: (el) => (this.positionCaptureButtonRef = el) }, this.screenshotPositioningCaptureText)))), this.showCanvasEditor && (h("canvas-editor", { ref: (el) => (this.canvasEditorRef = el), exportparts: "overlay: canvas-editor-overlay, modal: canvas-editor-modal, header: canvas-editor-header, title: canvas-editor-title, toolbar: canvas-editor-toolbar, tool-button: canvas-editor-tool-button, cancel-button: canvas-editor-cancel-button, save-button: canvas-editor-save-button, content: canvas-editor-content, canvas: canvas-editor-canvas", "canvas-editor-title": this.screenshotEditorTitle, "canvas-editor-cancel-text": this.screenshotEditorCancelText, "canvas-editor-save-text": this.screenshotEditorSaveText, "screenshot-taking-text": this.screenshotTakingText, "screenshot-attached-text": this.screenshotAttachedText, "screenshot-button-text": this.screenshotButtonText, "escape-close": this.escapeClose ? 'true' : 'false', "click-outside-close": this.clickOutsideClose ? 'true' : 'false', "auto-start-screenshot": this.autoStartCapture, "existing-screenshot": this.encodedScreenshot || '', "edit-text-button-text": this.screenshotEditTextButtonText, "size-label-text": this.screenshotSizeLabelText, "border-label-text": this.screenshotBorderLabelText, "edit-text-prompt-text": this.screenshotEditTextPromptText, "screenshot-error-general": this.screenshotErrorGeneral, "screenshot-error-permission": this.screenshotErrorPermission, "screenshot-error-not-supported": this.screenshotErrorNotSupported, "screenshot-error-not-found": this.screenshotErrorNotFound, "screenshot-error-cancelled": this.screenshotErrorCancelled, "screenshot-error-browser-not-supported": this.screenshotErrorBrowserNotSupported, "screenshot-error-unexpected": this.screenshotErrorUnexpected, onScreenshotReady: this.handleScreenshotReady, onScreenshotCancelled: this.handleScreenshotCancelled, onScreenshotFailed: this.handleScreenshotError })), this.showScreenshotError && (h("div", { class: "screenshot-error-notification" }, h("div", { class: "screenshot-error-content" }, h("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }, h("circle", { cx: "12", cy: "12", r: "10" }), h("line", { x1: "15", y1: "9", x2: "9", y2: "15" }), h("line", { x1: "9", y1: "9", x2: "15", y2: "15" })), h("span", null, this.screenshotError), h("button", { class: "error-close-btn", onClick: () => (this.showScreenshotError = false), title: "Close" }, h("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }, h("line", { x1: "18", y1: "6", x2: "6", y2: "18" }), h("line", { x1: "6", y1: "6", x2: "18", y2: "18" })))))), this.showModal && !this.embedded && (h("div", { class: `feedback-overlay ${this.isAnimating ? 'feedback-overlay--visible' : ''}`, part: "overlay", "aria-hidden": "true", onClick: this.clickOutsideClose ? this.handleOverlayClick : undefined })), (this.showModal || preserveEmbeddedLayout) && (h("div", { class: `feedback-modal-content feedback-modal-content--${this.modalPosition} ${this.isAnimating ? 'feedback-modal-content--open' : ''} ${this.embedded ? 'feedback-modal-content--embedded' : ''} ${preserveEmbeddedLayout ? 'feedback-modal-content--capture-placeholder' : ''}`, part: "modal", role: this.embedded ? 'region' : 'dialog', "aria-modal": this.embedded ? undefined : 'true', "aria-hidden": preserveEmbeddedLayout ? 'true' : undefined, "aria-labelledby": "feedback-modal-title", tabindex: "-1", ref: (el) => (this.modalContent = el) }, h("div", { class: `feedback-modal-header ${(this.formSuccess && !this.successMessage) || (this.formError && !this.errorMessage)
         ? 'feedback-modal-header--no-content'
         : ''}`, part: "header" }, h("div", { class: "feedback-modal-header-content" }, !this.formSuccess && !this.formError ? (h("div", { class: "feedback-modal-header-text" }, h("span", { id: "feedback-modal-title", class: "feedback-modal-title", part: "title" }, this.modalTitle), !this.whitelabel && (h("span", { class: "feedback-modal-powered-by", part: "powered-by" }, "Powered by", ' ', h("a", { target: "_blank", href: "https://pushfeedback.com" }, "PushFeedback"))))) : this.formSuccess ? (h("span", { id: "feedback-modal-title", class: "feedback-modal-title", part: "title" }, this.modalTitleSuccess)) : (h("span", { id: "feedback-modal-title", class: "feedback-modal-title", part: "title" }, this.modalTitleError))), !this.embedded && (h("button", { class: "feedback-modal-close", part: "close-button", type: "button", "aria-label": this.closeButtonLabel, onClick: this.close }, h("svg", { xmlns: "http://www.w3.org/2000/svg", width: "22", height: "22", viewBox: "0 0 24 24", fill: "none", stroke: "#191919", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", class: "feather feather-x" }, h("line", { x1: "18", y1: "6", x2: "6", y2: "18" }), h("line", { x1: "6", y1: "6", x2: "18", y2: "18" }))))), h("div", { class: "feedback-modal-body", part: "body" }, !this.formSuccess && !this.formError ? (h("form", { part: "form", onSubmit: this.handleSubmit }, !this.hideRating && (h("div", { class: "feedback-modal-rating", part: "rating" }, this.ratingMode === 'thumbs' ? (h("div", { class: "feedback-modal-rating-content" }, h("span", { class: "feedback-modal-input-heading", part: "rating-title" }, this.ratingPlaceholder), h("div", { class: "feedback-modal-rating-buttons feedback-modal-rating-buttons--thumbs", part: "rating-buttons" }, h("button", { type: "button", title: this.ratingPositiveLabel, "aria-label": this.ratingPositiveLabel, "aria-pressed": this.selectedRating === 1 ? 'true' : 'false', class: `feedback-modal-rating-button feedback-modal-rating-button--positive ${this.selectedRating === 1
         ? 'feedback-modal-rating-button--selected'
@@ -495,13 +574,26 @@ export class FeedbackModal {
         : ''}`, part: "rating-button", onClick: (event) => {
         event.preventDefault();
         this.handleRatingChange(rating);
-      } }, h("svg", { xmlns: "http://www.w3.org/2000/svg", width: "28", height: "28", viewBox: "0 0 24 24", fill: "none", stroke: "#5F6368", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }, h("polygon", { points: "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" })))))))))), h("div", { class: "feedback-modal-text" }, h("textarea", { part: "message-input", placeholder: this.messagePlaceholder, value: this.formMessage, onInput: (event) => this.handleMessageInput(event) })), !this.hideEmail && (h("div", { class: "feedback-modal-email" }, h("input", { part: "email-input", placeholder: this.emailPlaceholder, type: "email", onInput: (event) => this.handleEmailInput(event), value: this.formEmail, required: this.isEmailRequired }))), h("div", { class: "feedback-verification" }, h("input", { type: "text", name: "verification", style: { display: 'none' }, onInput: (event) => this.handleVerification(event), value: this.formVerification })), !this.hidePrivacyPolicy && (h("div", { class: "feedback-modal-privacy", part: "privacy" }, h("input", { type: "checkbox", id: "privacyPolicy", onChange: (ev) => this.handleCheckboxChange(ev), required: true }), h("span", { innerHTML: sanitizeHtml(this.privacyPolicyText) }))), h("div", { class: `feedback-modal-buttons ${this.hideScreenshotButton ? 'single' : ''}`, part: "buttons" }, !this.hideScreenshotButton && (h("button", { type: "button", class: `feedback-modal-button feedback-modal-button--screenshot ${this.encodedScreenshot ? 'feedback-modal-button--active' : ''}`, part: "screenshot-button", onClick: this.openScreenShot, disabled: this.sending || this.takingScreenshot }, this.encodedScreenshot && (h("div", { class: "screenshot-preview", onClick: this.openCanvasEditor }, h("img", { src: this.encodedScreenshot, alt: "Screenshot Preview" }))), !this.encodedScreenshot && !this.takingScreenshot && (h("svg", { xmlns: "http://www.w3.org/2000/svg", height: "24", viewBox: "0 -960 960 960", width: "24" }, h("path", { d: "M680-80v-120H560v-80h120v-120h80v120h120v80H760v120h-80ZM200-200v-200h80v120h120v80H200Zm0-360v-200h200v80H280v120h-80Zm480 0v-120H560v-80h200v200h-80Z" }))), this.takingScreenshot && (h("div", { class: "screenshot-loading" }, h("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "#666", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", class: "feather-loader" }, h("line", { x1: "12", y1: "2", x2: "12", y2: "6" }), h("line", { x1: "12", y1: "18", x2: "12", y2: "22" }), h("line", { x1: "4.93", y1: "4.93", x2: "7.76", y2: "7.76" }), h("line", { x1: "16.24", y1: "16.24", x2: "19.07", y2: "19.07" }), h("line", { x1: "2", y1: "12", x2: "6", y2: "12" }), h("line", { x1: "18", y1: "12", x2: "22", y2: "12" }), h("line", { x1: "4.93", y1: "19.07", x2: "7.76", y2: "16.24" }), h("line", { x1: "16.24", y1: "7.76", x2: "19.07", y2: "4.93" })))), this.takingScreenshot
+      } }, h("svg", { xmlns: "http://www.w3.org/2000/svg", width: "28", height: "28", viewBox: "0 0 24 24", fill: "none", stroke: "#5F6368", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }, h("polygon", { points: "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" })))))))))), h("div", { class: "feedback-modal-text" }, h("textarea", { part: "message-input", placeholder: this.messagePlaceholder, value: this.formMessage, onInput: (event) => this.handleMessageInput(event) })), !this.hideEmail && (h("div", { class: "feedback-modal-email" }, h("input", { part: "email-input", placeholder: this.emailPlaceholder, type: "email", onInput: (event) => this.handleEmailInput(event), value: this.formEmail, required: this.isEmailRequired }))), h("div", { class: "feedback-verification" }, h("input", { type: "text", name: "verification", style: { display: 'none' }, onInput: (event) => this.handleVerification(event), value: this.formVerification })), !this.hidePrivacyPolicy && (h("div", { class: "feedback-modal-privacy", part: "privacy" }, h("input", { type: "checkbox", id: "privacyPolicy", onChange: (ev) => this.handleCheckboxChange(ev), required: true }), h("span", { innerHTML: sanitizeHtml(this.privacyPolicyText) }))), h("div", { class: `feedback-modal-buttons ${this.hideScreenshotButton ? 'single' : ''}`, part: "buttons" }, !this.hideScreenshotButton && (h("button", { type: "button", class: `feedback-modal-button feedback-modal-button--screenshot ${this.encodedScreenshot ? 'feedback-modal-button--active' : ''}`, part: "screenshot-button", onClick: this.openScreenShot, disabled: this.sending || this.takingScreenshot, ref: (el) => (this.screenshotButtonRef = el) }, this.encodedScreenshot && (h("div", { class: "screenshot-preview", onClick: this.openCanvasEditor }, h("img", { src: this.encodedScreenshot, alt: "Screenshot Preview" }))), !this.encodedScreenshot && !this.takingScreenshot && (h("svg", { xmlns: "http://www.w3.org/2000/svg", height: "24", viewBox: "0 -960 960 960", width: "24" }, h("path", { d: "M680-80v-120H560v-80h120v-120h80v120h120v80H760v120h-80ZM200-200v-200h80v120h120v80H200Zm0-360v-200h200v80H280v120h-80Zm480 0v-120H560v-80h200v200h-80Z" }))), this.takingScreenshot && (h("div", { class: "screenshot-loading" }, h("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "#666", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", class: "feather-loader" }, h("line", { x1: "12", y1: "2", x2: "12", y2: "6" }), h("line", { x1: "12", y1: "18", x2: "12", y2: "22" }), h("line", { x1: "4.93", y1: "4.93", x2: "7.76", y2: "7.76" }), h("line", { x1: "16.24", y1: "16.24", x2: "19.07", y2: "19.07" }), h("line", { x1: "2", y1: "12", x2: "6", y2: "12" }), h("line", { x1: "18", y1: "12", x2: "22", y2: "12" }), h("line", { x1: "4.93", y1: "19.07", x2: "7.76", y2: "16.24" }), h("line", { x1: "16.24", y1: "7.76", x2: "19.07", y2: "4.93" })))), this.takingScreenshot
       ? this.screenshotTakingText
       : this.encodedScreenshot
         ? this.screenshotAttachedText
         : this.screenshotButtonText)), h("button", { class: "feedback-modal-button feedback-modal-button--submit", part: "submit-button", type: "submit", disabled: this.sending }, this.sendButtonText)))) : this.formSuccess && !this.formError ? (h("div", { class: "feedback-modal-success" }, h("p", { class: "feedback-modal-message", part: "success-message" }, this.successMessage))) : this.formError && this.formErrorStatus == 404 ? (h("p", { class: "feedback-modal-message", part: "error-message" }, this.errorMessage404)) : this.formError && this.formErrorStatus == 401 ? (h("p", { class: "feedback-modal-message", part: "error-message" }, this.errorMessage401)) : this.formError && this.formErrorStatus == 403 ? (h("p", { class: "feedback-modal-message", part: "error-message" }, this.errorMessage403)) : this.formError ? (h("p", { class: "feedback-modal-message", part: "error-message" }, this.errorMessage)) : (h("span", null))), !this.formSuccess && !this.formError && (this.recaptchaEnabled || this.footerText) && (h("div", { class: "feedback-modal-footer", part: "footer" }, h("div", { class: "feedback-footer-combined" }, this.recaptchaEnabled && (h("span", { innerHTML: sanitizeHtml(this.recaptchaText) })), this.recaptchaEnabled && this.footerText && ' ', this.footerText && h("span", { innerHTML: sanitizeHtml(this.footerText) }))))))));
   }
   componentDidRender() {
+    var _a;
+    // A popover enters the browser's top layer, so transformed or clipped
+    // ancestors cannot move the capture controls out of the viewport.
+    if (((_a = this.positionerRef) === null || _a === void 0 ? void 0 : _a.isConnected) && this.positioningScreenshot && !this.showModal) {
+      const positioner = this.positionerRef;
+      if (positioner.showPopover && !positioner.matches(':popover-open')) {
+        positioner.showPopover();
+      }
+    }
+    if (this.shouldFocusPositionCapture && this.positioningScreenshot && !this.showModal) {
+      this.shouldFocusPositionCapture = false;
+      requestAnimationFrame(() => { var _a; return (_a = this.positionCaptureButtonRef) === null || _a === void 0 ? void 0 : _a.focus(); });
+    }
     if (this.showModal) {
       requestAnimationFrame(() => {
         this.overlayVisible = true;
@@ -514,10 +606,16 @@ export class FeedbackModal {
       const active = document.activeElement;
       this.previouslyFocused = active && active !== document.body ? active : null;
     }
+    this.positioningScreenshot = false;
+    this.shouldFocusPositionCapture = false;
     this.showModal = true;
     this.focusModal();
     if (this.historyClose && !this.embedded && !this.historyEntryPushed) {
-      history.pushState({ feedbackModal: true }, '');
+      const currentState = history.state && typeof history.state === 'object' ? history.state : {};
+      const activeEntries = Array.isArray(currentState.pushfeedbackModalEntries)
+        ? currentState.pushfeedbackModalEntries
+        : [];
+      history.pushState(Object.assign(Object.assign({}, currentState), { pushfeedbackModalEntries: [...activeEntries, this.historyEntryId] }), '');
       this.historyEntryPushed = true;
     }
     requestAnimationFrame(() => {
@@ -717,6 +815,24 @@ export class FeedbackModal {
           "text": ""
         },
         "attribute": "hide-screenshot-button",
+        "reflect": false,
+        "defaultValue": "false"
+      },
+      "screenshotPositioning": {
+        "type": "boolean",
+        "mutable": false,
+        "complexType": {
+          "original": "boolean",
+          "resolved": "boolean",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": "Show the page-positioning step before capture outside embedded mode."
+        },
+        "attribute": "screenshot-positioning",
         "reflect": false,
         "defaultValue": "false"
       },
@@ -1348,6 +1464,60 @@ export class FeedbackModal {
         "reflect": false,
         "defaultValue": "'Taking screenshot...'"
       },
+      "screenshotPositioningText": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "screenshot-positioning-text",
+        "reflect": false,
+        "defaultValue": "'Scroll to the area you want to capture.'"
+      },
+      "screenshotPositioningCaptureText": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "screenshot-positioning-capture-text",
+        "reflect": false,
+        "defaultValue": "'Capture this view'"
+      },
+      "screenshotPositioningCancelText": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "screenshot-positioning-cancel-text",
+        "reflect": false,
+        "defaultValue": "'Cancel'"
+      },
       "screenshotEditTextButtonText": {
         "type": "string",
         "mutable": false,
@@ -1623,7 +1793,8 @@ export class FeedbackModal {
       "showScreenshotError": {},
       "screenshotError": {},
       "showCanvasEditor": {},
-      "autoStartCapture": {}
+      "autoStartCapture": {},
+      "positioningScreenshot": {}
     };
   }
   static get events() {
@@ -1681,5 +1852,11 @@ export class FeedbackModal {
         }
       }
     };
+  }
+  static get watchers() {
+    return [{
+        "propName": "showModal",
+        "methodName": "handleShowModalChange"
+      }];
   }
 }

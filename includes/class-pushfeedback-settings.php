@@ -471,6 +471,7 @@ class PushFeedback_Settings {
 			'primary_color'        => $widget['primary_color'],
 			'rating_mode'          => 'thumbs',
 			'screenshots_enabled'  => '1',
+			'screenshot_positioning' => '',
 			'email_mode'           => 'optional',
 			'show_branding'        => '',
 			// Appearance.
@@ -528,6 +529,9 @@ class PushFeedback_Settings {
 			'error_message_4_0_4'                    => array( 'error-message-4-0-4', 'We could not find the provided project id in PushFeedback.' ),
 			'screenshot_attached_text'               => array( 'screenshot-attached-text', 'Screenshot attached' ),
 			'screenshot_taking_text'                 => array( 'screenshot-taking-text', 'Taking screenshot...' ),
+			'screenshot_positioning_text'            => array( 'screenshot-positioning-text', 'Scroll to the area you want to capture.' ),
+			'screenshot_positioning_capture_text'    => array( 'screenshot-positioning-capture-text', 'Capture this view' ),
+			'screenshot_positioning_cancel_text'     => array( 'screenshot-positioning-cancel-text', 'Cancel' ),
 			'screenshot_editor_title'                => array( 'screenshot-editor-title', 'Edit screenshot' ),
 			'screenshot_editor_cancel_text'          => array( 'screenshot-editor-cancel-text', 'Cancel' ),
 			'screenshot_editor_save_text'            => array( 'screenshot-editor-save-text', 'Save' ),
@@ -564,6 +568,9 @@ class PushFeedback_Settings {
 		}
 		if ( '1' !== $s['screenshots_enabled'] ) {
 			$attrs['hide-screenshot-button'] = 'true';
+		}
+		if ( '1' === $s['screenshot_positioning'] ) {
+			$attrs['screenshot-positioning'] = 'true';
 		}
 		if ( 'off' === $s['email_mode'] ) {
 			$attrs['hide-email'] = 'true';
@@ -658,6 +665,7 @@ class PushFeedback_Settings {
 			'floating_enabled',
 			'show_branding',
 			'screenshots_enabled',
+			'screenshot_positioning',
 			'use_theme_font',
 			'hide_mobile',
 			'hide_icon',

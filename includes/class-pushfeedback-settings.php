@@ -471,7 +471,7 @@ class PushFeedback_Settings {
 			'primary_color'        => $widget['primary_color'],
 			'rating_mode'          => 'thumbs',
 			'screenshots_enabled'  => '1',
-			'screenshot_positioning' => '',
+			'screenshot_positioning' => '1',
 			'email_mode'           => 'optional',
 			'show_branding'        => '',
 			// Appearance.
@@ -522,7 +522,7 @@ class PushFeedback_Settings {
 			'send_button_text'                       => array( 'send-button-text', 'Send' ),
 			'footer_text'                            => array( 'footer-text', '' ),
 			'privacy_policy_text'                    => array( 'privacy-policy-text', 'I have read and expressly consent to the terms of the Privacy Policy.' ),
-			'screenshot_button_text'                 => array( 'screenshot-button-text', 'Add a screenshot' ),
+			'screenshot_button_text'                 => array( 'screenshot-button-text', 'Take a screenshot' ),
 			'modal_title_error'                      => array( 'modal-title-error', 'Oops!' ),
 			'error_message'                          => array( 'error-message', 'Please try again later.' ),
 			'error_message_4_0_3'                    => array( 'error-message-4-0-3', 'The request URL does not match the one defined in PushFeedback for this project.' ),
@@ -530,7 +530,7 @@ class PushFeedback_Settings {
 			'screenshot_attached_text'               => array( 'screenshot-attached-text', 'Screenshot attached' ),
 			'screenshot_taking_text'                 => array( 'screenshot-taking-text', 'Taking screenshot...' ),
 			'screenshot_positioning_text'            => array( 'screenshot-positioning-text', 'Scroll to the area you want to capture.' ),
-			'screenshot_positioning_capture_text'    => array( 'screenshot-positioning-capture-text', 'Capture this view' ),
+			'screenshot_positioning_capture_text'    => array( 'screenshot-positioning-capture-text', 'Capture' ),
 			'screenshot_positioning_cancel_text'     => array( 'screenshot-positioning-cancel-text', 'Cancel' ),
 			'screenshot_editor_title'                => array( 'screenshot-editor-title', 'Edit screenshot' ),
 			'screenshot_editor_cancel_text'          => array( 'screenshot-editor-cancel-text', 'Cancel' ),
@@ -569,8 +569,8 @@ class PushFeedback_Settings {
 		if ( '1' !== $s['screenshots_enabled'] ) {
 			$attrs['hide-screenshot-button'] = 'true';
 		}
-		if ( '1' === $s['screenshot_positioning'] ) {
-			$attrs['screenshot-positioning'] = 'true';
+		if ( '1' !== $s['screenshot_positioning'] ) {
+			$attrs['screenshot-positioning'] = 'false'; // Widget default is on.
 		}
 		if ( 'off' === $s['email_mode'] ) {
 			$attrs['hide-email'] = 'true';

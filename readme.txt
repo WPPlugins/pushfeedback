@@ -4,7 +4,7 @@ Tags: feedback, feedback widget, feedback button, user feedback, bug report
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -74,7 +74,7 @@ Install the plugin, connect a free PushFeedback account, and the floating feedba
 
 = Can visitors send screenshots with their feedback? =
 
-Yes. Visitors click "Add a screenshot", capture the page, and can highlight and annotate the image before sending. The screenshot arrives attached to the entry, so you get visual feedback rather than a description. You can turn screenshots off in the settings.
+Yes. Visitors click "Take a screenshot", capture the page, and can highlight and annotate the image before sending. The screenshot arrives attached to the entry, so you get visual feedback rather than a description. You can turn screenshots off in the settings.
 
 = How do I add a "Was this page helpful?" button? =
 
@@ -142,7 +142,7 @@ No. The plugin is a connector for the PushFeedback service, and entries are stor
 
 = Can visitors scroll before capturing a screenshot? =
 
-Embedded forms let visitors position the page before capture. For inline shortcode buttons, enable **Let visitors scroll before screenshots from inline buttons** under Behavior, or use `[pushfeedback screenshot_positioning="true"]`. Customize the instructions and capture/cancel labels under Text. Floating buttons keep their existing capture flow.
+Yes, by default. Visitors scroll to the area they want, then capture it. To capture the current view directly, turn off **Let visitors scroll before taking a screenshot** under Behavior, or use `[pushfeedback screenshot_positioning="false"]` for a single shortcode. Embedded forms always show this step. Customize the instructions and capture/cancel labels under Text.
 
 == Screenshots ==
 
@@ -153,6 +153,11 @@ Embedded forms let visitors position the page before capture. For inline shortco
 5. Settings with a live preview: colors, position, and text update as you type.
 
 == Changelog ==
+
+= 1.0.5 =
+* Update the bundled pushfeedback widget to 0.1.89, with improved screenshot capture and annotation.
+* Let visitors scroll before taking a screenshot from any button, including the floating button. On by default for new installs and sites that never saved this setting; turn it off under Behavior.
+* Rename the screenshot button to "Take a screenshot" and the positioning capture button to "Capture" by default.
 
 = 1.0.4 =
 * Update the bundled pushfeedback widget to 0.1.87.

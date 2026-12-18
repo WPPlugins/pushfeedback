@@ -98,9 +98,10 @@
 		if ( false !== checked( 'pf-use-theme-font' ) ) {
 			attrs['custom-font'] = 'true';
 		}
-		if ( true === checked( 'pf-screenshot-positioning' ) ) {
-			attrs['screenshot-positioning'] = 'true';
-		}
+		// Explicit both ways: removing a boolean attribute live sets the
+		// Stencil prop to null, not back to the widget's default (on).
+		attrs['screenshot-positioning'] =
+			false === checked( 'pf-screenshot-positioning' ) ? 'false' : 'true';
 		if ( true === checked( 'pf-hide-mobile' ) ) {
 			attrs['hide-mobile'] = 'true';
 		}

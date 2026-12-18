@@ -1,16 +1,14 @@
 import { Host, h } from '@stencil/core';
+import { SHARED_FEEDBACK_PROP_NAMES } from '../shared/prop-names';
+import { feedbackError, getProjectConfiguration, submitFeedback } from '../../utils/api';
+import { getRecaptchaToken, loadRecaptchaScript } from '../../utils/recaptcha';
 export class FeedbackButton {
   constructor() {
     // Not @State: nothing in render() reads it, so a plain property avoids a
     // re-render every time the config fetch resolves.
     this.feedbackEventsEnabled = false;
-    this.buttonPosition = 'default';
-    this.buttonStyle = 'default';
-    this.hideIcon = false;
-    this.hideMobile = false;
-    this.sessionId = '';
-    this.metadata = '';
-    this.submit = false;
+    this.recaptchaEnabled = false;
+    this.recaptchaSiteKey = null;
     this.apiKey = '';
     this.clickOutsideClose = true;
     this.customFont = false;
@@ -22,7 +20,7 @@ export class FeedbackButton {
     this.hidePrivacyPolicy = true;
     this.hideRating = false;
     this.hideScreenshotButton = false;
-    this.screenshotPositioning = false;
+    this.screenshotPositioning = true;
     this.modalPosition = 'center';
     this.project = '';
     this.rating = undefined;
@@ -30,8 +28,7 @@ export class FeedbackButton {
     this.emailPlaceholder = 'Email address (optional)';
     this.errorMessage = 'Please try again later.';
     this.errorMessage401 = 'This project requires a valid API key to submit feedback. Check the api-key attribute.';
-    this.errorMessage403 = 'The request URL does not match the one defined in PushFeedback for this project.';
-    this.errorMessage404 = 'We could not find the provided project id in PushFeedback.';
+    this.errorMessage403 = 'This request is not allowed. Check the project URL and API key permissions.';
     this.footerText = '';
     this.messagePlaceholder = 'Share your thoughts...';
     this.modalTitle = 'Share your feedback';
@@ -44,10 +41,10 @@ export class FeedbackButton {
     this.successMessage = '';
     this.recaptchaText = 'This form is protected by reCAPTCHA and the Google <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> apply.';
     this.screenshotAttachedText = 'Screenshot attached';
-    this.screenshotButtonText = 'Add a screenshot';
+    this.screenshotButtonText = 'Take a screenshot';
     this.screenshotTakingText = 'Taking screenshot...';
     this.screenshotPositioningText = 'Scroll to the area you want to capture.';
-    this.screenshotPositioningCaptureText = 'Capture this view';
+    this.screenshotPositioningCaptureText = 'Capture';
     this.screenshotPositioningCancelText = 'Cancel';
     this.screenshotEditTextButtonText = 'Edit text';
     this.screenshotEditorTitle = 'Edit screenshot';
@@ -63,6 +60,14 @@ export class FeedbackButton {
     this.screenshotErrorCancelled = 'Screenshot capture was cancelled.';
     this.screenshotErrorBrowserNotSupported = 'Your browser does not support screen capture. Please use a browser like Chrome, Firefox, or Safari on desktop.';
     this.screenshotErrorUnexpected = 'An unexpected error occurred. Please try again.';
+    this.buttonPosition = 'default';
+    this.buttonStyle = 'default';
+    this.hideIcon = false;
+    this.hideMobile = false;
+    this.sessionId = '';
+    this.metadata = '';
+    this.submit = false;
+    this.errorMessage404 = 'We could not find the provided project id in PushFeedback.';
   }
   /**
    * Emit feedbackSent, when the project's plan includes JavaScript events.
@@ -83,24 +88,21 @@ export class FeedbackButton {
     }
     this.feedbackError.emit({ error });
   }
-  /** Read the project's capability list from the public config endpoint. */
-  async fetchFeedbackEventsEnabled() {
+  /** Load configuration for rating-only submissions and event capabilities. */
+  async fetchProjectData() {
+    this.feedbackEventsEnabled = false;
+    this.projectConfigError = undefined;
     try {
-      const response = await fetch('https://app.pushfeedback.com/api/v1/projects/' + this.project + '/');
-      // fetch only rejects on network errors, so an error status has to be
-      // checked explicitly: an error body must never be read as a capability.
-      if (!response.ok) {
-        this.feedbackEventsEnabled = false;
-        return;
+      const data = await getProjectConfiguration(this.project, this.apiKey);
+      this.feedbackEventsEnabled = data.feedbackEventsEnabled;
+      this.recaptchaEnabled = data.recaptchaEnabled;
+      this.recaptchaSiteKey = data.recaptchaSiteKey;
+      if (this.recaptchaEnabled && this.recaptchaSiteKey) {
+        loadRecaptchaScript(this.recaptchaSiteKey);
       }
-      const data = await response.json();
-      // Missing or unparsable config leaves events off rather than on, so a
-      // failed request cannot grant a feature.
-      this.feedbackEventsEnabled =
-        Array.isArray(data.features) && data.features.includes('feedback_events');
     }
     catch (error) {
-      this.feedbackEventsEnabled = false;
+      this.projectConfigError = error;
     }
   }
   componentWillLoad() {
@@ -116,8 +118,8 @@ export class FeedbackButton {
       localStorage.setItem('pushfeedback_sessionid', this.sessionId);
     }
     // Not awaited: the button must render immediately, and the answer is only
-    // needed once a submission completes.
-    this.fetchFeedbackEventsEnabled();
+    // awaited before a rating-only submission starts.
+    this.projectConfigRequest = this.fetchProjectData();
   }
   componentDidLoad() {
     if (this.buttonPosition === 'center-right' || this.buttonPosition === 'center-left') {
@@ -140,73 +142,9 @@ export class FeedbackButton {
   }
   connectedCallback() {
     this.feedbackModal = document.createElement('feedback-modal');
-    const props = [
-      'apiKey',
-      'clickOutsideClose',
-      'customFont',
-      'emailAddress',
-      'fetchData',
-      'historyClose',
-      'hideEmail',
-      'hidePrivacyPolicy',
-      'hideRating',
-      'hideScreenshotButton',
-      'screenshotPositioning',
-      'isEmailRequired',
-      'modalPosition',
-      'project',
-      'rating',
-      'ratingMode',
-      'screenshotEditorTitle',
-      'screenshotEditorCancelText',
-      'screenshotEditorSaveText',
-      'screenshotEditTextButtonText',
-      'screenshotSizeLabelText',
-      'screenshotBorderLabelText',
-      'screenshotEditTextPromptText',
-      'screenshotErrorGeneral',
-      'screenshotErrorPermission',
-      'screenshotErrorNotSupported',
-      'screenshotErrorNotFound',
-      'screenshotErrorCancelled',
-      'screenshotErrorBrowserNotSupported',
-      'screenshotErrorUnexpected',
-      'emailPlaceholder',
-      'errorMessage',
-      'errorMessage401',
-      'errorMessage403',
-      'errorMessage404',
-      'footerText',
-      'messagePlaceholder',
-      'metadata',
-      'modalTitle',
-      'modalTitleError',
-      'modalTitleSuccess',
-      'privacyPolicyText',
-      'ratingPlaceholder',
-      'ratingStarsPlaceholder',
-      'screenshotAttachedText',
-      'screenshotButtonText',
-      'screenshotTakingText',
-      'screenshotPositioningText',
-      'screenshotPositioningCaptureText',
-      'screenshotPositioningCancelText',
-      'sendButtonText',
-      'successMessage',
-      'recaptchaText',
-    ];
-    const isFixedPosition = [
-      'bottom-right',
-      'bottom-left',
-      'top-right',
-      'top-left',
-      'center-right',
-      'center-left',
-    ].includes(this.buttonPosition);
+    const props = [...SHARED_FEEDBACK_PROP_NAMES, 'metadata', 'errorMessage404'];
     props.forEach((prop) => {
-      // Fixed buttons keep their existing direct screenshot flow.
-      this.feedbackModal[prop] =
-        prop === 'screenshotPositioning' && isFixedPosition ? false : this[prop];
+      this.feedbackModal[prop] = this[prop];
     });
     document.body.appendChild(this.feedbackModal);
   }
@@ -235,11 +173,19 @@ export class FeedbackButton {
     }
   }
   async submitRatingFeedback() {
+    var _a;
     try {
+      if (!this.projectConfigRequest)
+        this.projectConfigRequest = this.fetchProjectData();
+      await this.projectConfigRequest;
+      if (this.projectConfigError) {
+        this.projectConfigRequest = undefined;
+        throw this.projectConfigError;
+      }
       // Get reCAPTCHA token if enabled
       let recaptchaToken = null;
-      if (this.feedbackModal.recaptchaEnabled) {
-        recaptchaToken = await this.feedbackModal.getRecaptchaToken();
+      if (this.recaptchaEnabled) {
+        recaptchaToken = await getRecaptchaToken(this.recaptchaSiteKey);
         if (!recaptchaToken) {
           // If reCAPTCHA is enabled but token retrieval failed, emit error
           const response = {
@@ -250,37 +196,12 @@ export class FeedbackButton {
           return;
         }
       }
-      const body = Object.assign({ url: window.location.href, project: this.project, rating: this.rating || -1, ratingMode: this.ratingMode, message: '', metadata: this.metadata, session: localStorage.getItem('pushfeedback_sessionid') || '' }, (recaptchaToken && { recaptchaToken }));
-      const headers = {
-        'Content-Type': 'application/json',
-      };
-      if (this.apiKey) {
-        headers['Authorization'] = `Api-Key ${this.apiKey}`;
-      }
-      const res = await fetch('https://app.pushfeedback.com/api/v1/feedback/', {
-        method: 'POST',
-        body: JSON.stringify(body),
-        headers,
-      });
-      if (res.status === 201) {
-        const feedback_with_id = Object.assign(Object.assign({}, body), { id: await res.json() });
-        this.emitFeedbackSent(feedback_with_id);
-      }
-      else {
-        const errorText = await res.text();
-        const response = {
-          status: res.status,
-          message: errorText,
-        };
-        this.emitFeedbackError(response);
-      }
+      const body = Object.assign({ url: window.location.href, project: this.project, rating: (_a = this.rating) !== null && _a !== void 0 ? _a : -1, ratingMode: this.ratingMode, message: '', metadata: this.metadata, session: localStorage.getItem('pushfeedback_sessionid') || '' }, (recaptchaToken && { recaptchaToken }));
+      const feedback = await submitFeedback(body, this.apiKey);
+      this.emitFeedbackSent(feedback);
     }
     catch (error) {
-      const response = {
-        status: 500,
-        message: error,
-      };
-      this.emitFeedbackError(response);
+      this.emitFeedbackError(feedbackError(error));
     }
   }
   render() {
@@ -300,132 +221,6 @@ export class FeedbackButton {
   }
   static get properties() {
     return {
-      "buttonPosition": {
-        "type": "string",
-        "mutable": false,
-        "complexType": {
-          "original": "string",
-          "resolved": "string",
-          "references": {}
-        },
-        "required": false,
-        "optional": false,
-        "docs": {
-          "tags": [],
-          "text": "Position of the button on the page. Valid values: `default`, `bottom-right`, `bottom-left`, `top-right`, `top-left`, `center-right` (vertical tab on the right edge) and `center-left` (vertical tab on the left edge). Any other value behaves like `default`."
-        },
-        "attribute": "button-position",
-        "reflect": false,
-        "defaultValue": "'default'"
-      },
-      "buttonStyle": {
-        "type": "string",
-        "mutable": false,
-        "complexType": {
-          "original": "string",
-          "resolved": "string",
-          "references": {}
-        },
-        "required": false,
-        "optional": false,
-        "docs": {
-          "tags": [],
-          "text": ""
-        },
-        "attribute": "button-style",
-        "reflect": false,
-        "defaultValue": "'default'"
-      },
-      "hideIcon": {
-        "type": "boolean",
-        "mutable": false,
-        "complexType": {
-          "original": "boolean",
-          "resolved": "boolean",
-          "references": {}
-        },
-        "required": false,
-        "optional": false,
-        "docs": {
-          "tags": [],
-          "text": ""
-        },
-        "attribute": "hide-icon",
-        "reflect": false,
-        "defaultValue": "false"
-      },
-      "hideMobile": {
-        "type": "boolean",
-        "mutable": false,
-        "complexType": {
-          "original": "boolean",
-          "resolved": "boolean",
-          "references": {}
-        },
-        "required": false,
-        "optional": false,
-        "docs": {
-          "tags": [],
-          "text": ""
-        },
-        "attribute": "hide-mobile",
-        "reflect": false,
-        "defaultValue": "false"
-      },
-      "sessionId": {
-        "type": "string",
-        "mutable": true,
-        "complexType": {
-          "original": "string",
-          "resolved": "string",
-          "references": {}
-        },
-        "required": false,
-        "optional": false,
-        "docs": {
-          "tags": [],
-          "text": ""
-        },
-        "attribute": "session-id",
-        "reflect": true,
-        "defaultValue": "''"
-      },
-      "metadata": {
-        "type": "string",
-        "mutable": false,
-        "complexType": {
-          "original": "string",
-          "resolved": "string",
-          "references": {}
-        },
-        "required": false,
-        "optional": false,
-        "docs": {
-          "tags": [],
-          "text": ""
-        },
-        "attribute": "metadata",
-        "reflect": false,
-        "defaultValue": "''"
-      },
-      "submit": {
-        "type": "boolean",
-        "mutable": false,
-        "complexType": {
-          "original": "boolean",
-          "resolved": "boolean",
-          "references": {}
-        },
-        "required": false,
-        "optional": false,
-        "docs": {
-          "tags": [],
-          "text": ""
-        },
-        "attribute": "submit",
-        "reflect": false,
-        "defaultValue": "false"
-      },
       "apiKey": {
         "type": "string",
         "mutable": false,
@@ -438,7 +233,7 @@ export class FeedbackButton {
         "optional": false,
         "docs": {
           "tags": [],
-          "text": "Optional API key sent with feedback submissions, for projects that\nrequire one. Sent as `Authorization: Api-Key <key>` on the feedback POST\nrequest only, never on the public config request. Only use keys scoped to\n`feedback:submit`: like any credential used by an embedded widget, the\nvalue is part of the page and readable by any script running on it, so it\nprovides server-side scoping and traceability rather than client-side\nsecrecy. Intended for internal or access-controlled pages."
+          "text": "Optional API key sent as `Authorization: Api-Key <key>` when reading v2\nconfiguration and submitting feedback. For protected projects, use a\nproject-restricted key with `projects_read` and `feedback_create`. The\nlegacy `feedback:submit` and `feedback_submit` names remain submission\naliases. Anyone who can view the page can read this key and the project's\nfull settings. Intended for internal or access-controlled pages; keep\nfeedback-reading, analytics, and management permissions server-side."
         },
         "attribute": "api-key",
         "reflect": false,
@@ -636,11 +431,11 @@ export class FeedbackButton {
         "optional": false,
         "docs": {
           "tags": [],
-          "text": "Show the page-positioning step for an inline (default-position) button."
+          "text": "Let visitors scroll before capturing a screenshot. Embedded forms always show this step."
         },
         "attribute": "screenshot-positioning",
         "reflect": false,
-        "defaultValue": "false"
+        "defaultValue": "true"
       },
       "modalPosition": {
         "type": "string",
@@ -783,25 +578,7 @@ export class FeedbackButton {
         },
         "attribute": "error-message-4-0-3",
         "reflect": false,
-        "defaultValue": "'The request URL does not match the one defined in PushFeedback for this project.'"
-      },
-      "errorMessage404": {
-        "type": "string",
-        "mutable": false,
-        "complexType": {
-          "original": "string",
-          "resolved": "string",
-          "references": {}
-        },
-        "required": false,
-        "optional": false,
-        "docs": {
-          "tags": [],
-          "text": ""
-        },
-        "attribute": "error-message-4-0-4",
-        "reflect": false,
-        "defaultValue": "'We could not find the provided project id in PushFeedback.'"
+        "defaultValue": "'This request is not allowed. Check the project URL and API key permissions.'"
       },
       "footerText": {
         "type": "string",
@@ -1035,7 +812,7 @@ export class FeedbackButton {
         },
         "attribute": "screenshot-button-text",
         "reflect": false,
-        "defaultValue": "'Add a screenshot'"
+        "defaultValue": "'Take a screenshot'"
       },
       "screenshotTakingText": {
         "type": "string",
@@ -1089,7 +866,7 @@ export class FeedbackButton {
         },
         "attribute": "screenshot-positioning-capture-text",
         "reflect": false,
-        "defaultValue": "'Capture this view'"
+        "defaultValue": "'Capture'"
       },
       "screenshotPositioningCancelText": {
         "type": "string",
@@ -1360,6 +1137,150 @@ export class FeedbackButton {
         "attribute": "screenshot-error-unexpected",
         "reflect": false,
         "defaultValue": "'An unexpected error occurred. Please try again.'"
+      },
+      "buttonPosition": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": "Position of the button on the page. Valid values: `default`, `bottom-right`, `bottom-left`, `top-right`, `top-left`, `center-right` (vertical tab on the right edge) and `center-left` (vertical tab on the left edge). Any other value behaves like `default`."
+        },
+        "attribute": "button-position",
+        "reflect": false,
+        "defaultValue": "'default'"
+      },
+      "buttonStyle": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "button-style",
+        "reflect": false,
+        "defaultValue": "'default'"
+      },
+      "hideIcon": {
+        "type": "boolean",
+        "mutable": false,
+        "complexType": {
+          "original": "boolean",
+          "resolved": "boolean",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "hide-icon",
+        "reflect": false,
+        "defaultValue": "false"
+      },
+      "hideMobile": {
+        "type": "boolean",
+        "mutable": false,
+        "complexType": {
+          "original": "boolean",
+          "resolved": "boolean",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "hide-mobile",
+        "reflect": false,
+        "defaultValue": "false"
+      },
+      "sessionId": {
+        "type": "string",
+        "mutable": true,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "session-id",
+        "reflect": true,
+        "defaultValue": "''"
+      },
+      "metadata": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "metadata",
+        "reflect": false,
+        "defaultValue": "''"
+      },
+      "submit": {
+        "type": "boolean",
+        "mutable": false,
+        "complexType": {
+          "original": "boolean",
+          "resolved": "boolean",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "submit",
+        "reflect": false,
+        "defaultValue": "false"
+      },
+      "errorMessage404": {
+        "type": "string",
+        "mutable": false,
+        "complexType": {
+          "original": "string",
+          "resolved": "string",
+          "references": {}
+        },
+        "required": false,
+        "optional": false,
+        "docs": {
+          "tags": [],
+          "text": ""
+        },
+        "attribute": "error-message-4-0-4",
+        "reflect": false,
+        "defaultValue": "'We could not find the provided project id in PushFeedback.'"
       }
     };
   }

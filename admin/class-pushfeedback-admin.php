@@ -1198,7 +1198,7 @@ class PushFeedback_Admin {
 									'privacy_checkbox'    => __( 'Show privacy checkbox', 'pushfeedback' ),
 									'click_outside_close' => __( 'Click outside closes the modal', 'pushfeedback' ),
 									'history_close'       => __( 'Back button closes the modal', 'pushfeedback' ),
-									'screenshot_positioning' => __( 'Let visitors scroll before screenshots from inline buttons', 'pushfeedback' ),
+									'screenshot_positioning' => __( 'Let visitors scroll before taking a screenshot', 'pushfeedback' ),
 								);
 								foreach ( $layout_checkboxes as $field => $label ) :
 									$field_id = 'pf-' . str_replace( '_', '-', $field );
